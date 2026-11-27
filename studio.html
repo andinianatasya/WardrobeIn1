@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manual Studio – WardrobeIn</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,500;1,400&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="assets/tailwind-config.js"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body class="font-sans antialiased min-h-screen">
+<div id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="assets/supabase.js"></script>
+<script src="assets/app.js"></script>
+<script>
+function render(){
+  const T=S.tops.find(x=>x.id===S.selT), B=S.bottoms.find(x=>x.id===S.selB);
+  const list=(arr,sel,kind)=>arr.length?arr.map(i=>`
+    <button onclick="pick('${kind}','${i.id}')" aria-pressed="${i.id===sel}" class="w-full flex items-center gap-3 p-3 rounded-lg text-left ${i.id===sel?'bg-[#E6E4DF]':'bg-white hover:bg-white/70'}">
+      ${garment(i.hex)}
+      <span class="text-[11px] bg-sand px-2 py-0.5 rounded">${kind==='selT'?'ATASAN':'BAWAHAN'}</span>
+      <span class="text-[11px] font-mono text-slate-500">${i.hex.toUpperCase()}</span>
+      <span class="ml-auto w-5 h-5 rounded-full grid place-items-center ${i.id===sel?'bg-ink':'bg-sand'}">${i.id===sel?'<i class="w-2 h-2 rounded-full bg-white"></i>':''}</span>
+    </button>`).join(''):`<p class="text-sm text-slate-500 p-4">Belum ada pakaian tersedia. Kembalikan dari <a class="text-rust underline" href="history.html">Riwayat Outfit</a>.</p>`;
+  const slot=(it,l)=>`<div class="flex items-center gap-4 bg-sand rounded-lg p-4 max-w-sm w-full mx-auto">
+    ${it?garment(it.hex,'w-24 h-24'):'<div class="w-24 h-24 rounded-md border border-dashed border-slate-300"></div>'}
+    <div class="text-[11px] font-mono"><p>${it?it.hex.toUpperCase():'—'}</p><p class="text-emerald-900 font-sans">${l} ${it?'Aktif Dipilih':'belum dipilih'}</p></div></div>`;
+  document.getElementById('app').innerHTML = nav('studio') + `<main class="max-w-[1280px] mx-auto px-4 sm:px-8 py-8">
+    <h1 class="font-serif text-4xl">Manual Studio Padu Padan</h1>
+    <p class="mt-2 text-slate-600">Kreasikan kombinasi gaya Anda sendiri dari koleksi baju dan celana yang tersedia di lemari.</p>
+    <p class="mt-6 flex items-center gap-3 bg-sand rounded-lg p-4 text-sm"><span class="grid place-items-center w-8 h-8 rounded-lg bg-blush text-rust">!</span>
+      <span><b class="font-medium">Catatan:</b> Pakaian yang telah dipakai tidak disimpan dalam riwayat. Anda dapat menambahkannya kembali kapan saja melalui menu <a href="soon.html?p=tambah" class="text-rust">Tambah Pakaian</a>.</span></p>
+    <div class="grid lg:grid-cols-[1fr_1.6fr_1fr] gap-5 mt-6 items-start">
+      <section class="bg-sand rounded-xl p-4"><h2 class="font-serif text-xl">Pilih Atasan (Baju)</h2><p class="text-xs text-slate-500 mt-1 mb-3">Pilih 1 atasan untuk dimuat ke kanvas tengah.</p><div class="space-y-2">${list(S.tops,S.selT,'selT')}</div></section>
+      <section class="bg-white rounded-xl p-5 shadow-sm">
+        <div class="flex items-center justify-between text-xs"><span class="tracking-wide">STAGE CURASI 1:1 <span class="ml-1 bg-sand rounded px-1.5 py-0.5">Live Mix</span></span><button onclick="resetStage()" class="hover:text-rust">⟲ Reset Kanvas</button></div>
+        <div class="mt-4 space-y-3 pop">${slot(T,'Atasan')}<p class="text-center text-[11px] text-slate-500 border-t pt-2">SILUET SAMBUNGAN</p>${slot(B,'Bawahan')}</div>
+        <button onclick="wear()" ${T&&B?'':'disabled'} class="mt-5 w-full h-12 rounded-lg bg-ink text-white font-medium hover:bg-navy disabled:opacity-40">Pakai Outfit Ini</button>
+        <p class="mt-3 text-center text-sm text-rust">Baju dan celana ini akan langsung dikeluarkan & dihapus dari lemari Anda.</p>
+      </section>
+      <section class="bg-sand rounded-xl p-4"><h2 class="font-serif text-xl">Pilih Bawahan (Celana)</h2><p class="text-xs text-slate-500 mt-1 mb-3">Pilih 1 celana untuk melengkapi padu padan.</p><div class="space-y-2">${list(S.bottoms,S.selB,'selB')}</div></section>
+    </div></main>`;
+}
+function pick(k,id){S[k]=id;save();render()}
+function resetStage(){S.selT=S.selB=null;save();render()}
+
+function wear(){
+  const T=S.tops.find(x=>x.id===S.selT),B=S.bottoms.find(x=>x.id===S.selB); if(!T||!B)return;
+  S.tops=S.tops.filter(x=>x!==T); S.bottoms=S.bottoms.filter(x=>x!==B);
+  S.hist.unshift({id:Date.now(),title:'Padu Padan Manual',src:'Manual Studio',date:'Hari ini',status:'Sedang Dipakai',top:{...T,back:false},bottom:{...B,back:false}});
+  S.selT=S.tops[0]?.id||null; S.selB=S.bottoms[0]?.id||null; save(); render(); toast('Outfit dipakai. Pakaian dikeluarkan dari lemari.');
+}
+initAuth().then(render);
+</script>
+</body></html>

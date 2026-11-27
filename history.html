@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Riwayat Outfit – WardrobeIn</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,500;1,400&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="assets/tailwind-config.js"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body class="font-sans antialiased min-h-screen">
+<div id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="assets/supabase.js"></script>
+<script src="assets/app.js"></script>
+<script>
+function render(){
+  const ready=S.hist.filter(h=>!h.top.back||!h.bottom.back).length;
+  const piece=(it,kind,label,id)=>`<div class="flex items-center gap-4 bg-white rounded-lg p-3 flex-1 min-w-[220px]">${garment(it.hex,'w-20 h-24')}
+    <div><p class="text-xs tracking-wide">${label}</p>${it.back?'<p class="text-xs text-emerald-800 mt-2">✓ Sudah di lemari</p>':`<button onclick="back(${id},'${kind}')" class="text-xs text-rust underline mt-2">↩ Kembalikan ${kind==='top'?'Baju':'Celana'} Saja</button>`}</div></div>`;
+  document.getElementById('app').innerHTML = nav('history') + `<main class="max-w-[1280px] mx-auto px-4 sm:px-8 py-8">
+    <div class="flex flex-wrap items-end justify-between gap-4 pb-6 border-b">
+      <div class="max-w-xl"><p class="text-xs text-rust">● LOG AKTIVITAS</p><h1 class="font-serif text-4xl mt-1">Riwayat Pemakaian & Sirkulasi Lemari</h1>
+        <p class="mt-3 text-sm text-slate-600">Pantau catatan outfit yang telah dikenakan. Kembalikan pakaian yang sudah dicuci atau siap pakai agar kembali aktif di katalog lemari dan dapat dipadu-padankan lagi oleh AI.</p></div>
+      <button onclick="backAll()" ${ready?'':'disabled'} class="h-11 px-4 rounded-md bg-ink text-white text-sm hover:bg-navy disabled:opacity-40">Kembalikan Semua yang Siap Pakai (${ready} Pasang)</button></div>
+    <div class="mt-6 space-y-4">${S.hist.length?S.hist.map(h=>{const done=h.top.back&&h.bottom.back;return `
+      <article class="grid lg:grid-cols-[220px_1fr_200px] gap-4 items-center bg-sand rounded-xl p-5">
+        <div><p class="text-xs"><span class="text-rust">● ${h.date.toUpperCase()}</span> <span class="ml-1 bg-[#E6E4DF] rounded px-2 py-0.5">${h.src}</span></p>
+          <h3 class="font-serif text-xl mt-2">${h.title}</h3>
+          <span class="inline-block mt-3 text-xs rounded-full px-3 py-1 ${done?'bg-emerald-100 text-emerald-900':'bg-blush text-rust'}">${done?'Sudah di Lemari':'Di Luar Lemari ('+h.status+')'}</span></div>
+        <div class="flex flex-wrap gap-3">${piece(h.top,'top','ATASAN (TOP)',h.id)}${piece(h.bottom,'bottom','BAWAHAN (BOTTOM)',h.id)}</div>
+        <div class="text-center"><button onclick="back(${h.id},'both')" ${done?'disabled':''} class="w-full h-10 rounded-md bg-ink text-white text-sm hover:bg-navy disabled:opacity-40">Kembalikan ke Lemari (Re-insert)</button>
+          <p class="text-xs text-slate-500 mt-2">${done?'Sudah aktif di katalog':'Kembalikan kedua pakaian ke katalog aktif'}</p></div>
+      </article>`}).join(''):`<p class="text-slate-500 py-10 text-center">Belum ada outfit yang dipakai. Padukan outfit di <a href="studio.html" class="text-rust underline">Manual Studio</a>.</p>`}</div></main>`;
+}
+
+function back(id,part,quiet){
+  const h=S.hist.find(x=>x.id===id);
+  if(part!=='bottom'&&!h.top.back){S.tops.push({id:h.top.id,hex:h.top.hex});h.top.back=true}
+  if(part!=='top'&&!h.bottom.back){S.bottoms.push({id:h.bottom.id,hex:h.bottom.hex});h.bottom.back=true}
+  save(); render(); toast('Pakaian dikembalikan ke lemari.');
+}
+function backAll(){S.hist.forEach(h=>back(h.id,'both'))}
+initAuth().then(render);
+</script>
+</body></html>

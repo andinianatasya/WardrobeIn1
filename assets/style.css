@@ -1,0 +1,5 @@
+body{background:#FAF8F4;color:#0B1526}
+:focus-visible{outline:2px solid #A63D26;outline-offset:2px}
+.pop{animation:pop .35s ease}
+@keyframes pop{from{transform:scale(.97);opacity:.5}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.pop{animation:none}}

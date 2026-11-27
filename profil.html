@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Profil – WardrobeIn</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,500;1,400&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="assets/tailwind-config.js"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body class="font-sans antialiased min-h-screen">
+<div id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="assets/supabase.js"></script>
+<script src="assets/app.js"></script>
+<script>
+
+const STATUS_AKTIF = ['closet'];      // nilai pakaian.status yang dihitung "Pakaian Aktif"
+const RE_ATASAN = /atas|top/i, RE_BAWAHAN = /bawah|bottom/i;   // dicocokkan ke kategori.tipe / nama_kategori
+const NONE_RE = /none|tanpa|nonaktif|off/i;       // baris "none" di tone_warna (jika ada)
+const BIO_MAX = 140;
+
+const TONES = [
+  { key:'cool', re:/cool|dingin/i, icon:'❄', title:'Cool Undertone',
+    sub:'Rona dingin • Vena kebiruan/ungu • Selaras dengan aksen perak',
+    dots:['#1E2A44','#0F8F6B','#8B1E4B','#8FA3C4','#FFFFFF'], spec:'Spektrum Dingin & Jewel Tones',
+    desc:'Cocok dengan spektrum dingin, kontras tajam, permata (jewel tones), dan aksen keperakan yang mempertegas garis wajah.' },
+  { key:'neutral', re:/neutral|netral/i, icon:'⚖', title:'Neutral Undertone',
+    sub:'Rona seimbang • Vena biru-kehijauan • Luwes dengan perak maupun emas',
+    dots:['#C98B84','#7FA58A','#8C7B6E','#3A3F47','#F4F1E8'], spec:'Spektrum Halus & Muted',
+    desc:'Harmonis dengan palet lembut, nada seimbang, earth-tone pudar, dan gradasi monokrom tanpa saturasi berlebih.' },
+  { key:'warm', re:/warm|hangat/i, icon:'☼', title:'Warm Undertone',
+    sub:'Rona hangat • Vena kehijauan / golden olive • Menawan dengan perhiasan emas',
+    dots:['#A63D26','#4F6B3E','#C9A57B','#D0A02E','#EDE5D5'], spec:'Earth Tones & Golden Amber',
+    desc:'Sangat bersinar dengan warna earth tones, emas, zaitun, mustard, dan rona hangat terakota yang memantulkan glow kulit Anda secara alami.' }
+];
+
+let user, bioOk = true, noneId = null, baseline, draft;
+
+const gmsg = (t, ok) => { const e = document.getElementById('gmsg'); if (e) { e.textContent = t || ''; e.className = 'text-sm ' + (ok ? 'text-emerald-800' : 'text-rust'); } };
+const fld = 'mt-1.5 w-full px-3 rounded-md text-sm bg-sand text-ink border border-transparent focus:border-navy placeholder:text-slate-400';
+const card = 'bg-white rounded-xl shadow-sm p-6';
+
+function render() {
+  document.getElementById('app').innerHTML = nav('') + `
+  <main class="max-w-[1280px] mx-auto px-4 sm:px-8 pt-8 pb-28">
+    <p class="text-xs tracking-wider text-rust">● AKUN PENGGUNA</p>
+    <h1 class="font-serif text-4xl sm:text-5xl mt-2">Profil & Preferensi Harmoni Warna</h1>
+    <p class="mt-4 text-slate-600 max-w-xl">Kelola data pribadi Anda dan sesuaikan algoritma rekomendasi pakaian berdasarkan karakteristik</p>
+
+    <div class="grid lg:grid-cols-[1fr_1.45fr] gap-6 mt-10 items-start">
+      <div class="space-y-5">
+        <section class="${card}">
+          <span class="inline-flex items-center gap-1.5 text-[11px] font-medium tracking-wide bg-sand rounded-full px-3 py-1"><i class="w-1.5 h-1.5 rounded-full bg-emerald-900"></i>ATELIER MEMBER</span>
+          <h2 id="mname" class="font-serif text-2xl mt-4">${esc(baseline.nama)}</h2>
+          <p class="text-sm text-slate-500">${esc(user.email)}</p>
+          <div class="mt-4 bg-sand rounded-lg p-4"><p class="text-[11px] tracking-wide text-slate-600">PAKAIAN AKTIF</p><div id="stat"></div></div>
+        </section>
+
+        <section class="${card}">
+          <h2 class="font-serif text-xl">Identitas & Deskripsi Gaya</h2>
+          <label class="block mt-5 text-xs font-medium tracking-wide text-slate-600">NAMA LENGKAP
+            <input id="nama" type="text" maxlength="100" value="${esc(draft.nama)}" class="${fld} h-10"></label>
+          <label class="block mt-4 text-xs font-medium tracking-wide text-slate-600">ALAMAT EMAIL KURATOR
+            <input type="email" readonly value="${esc(user.email)}" class="${fld} h-10 text-slate-500 cursor-not-allowed"></label>
+          <label class="block mt-4 text-xs font-medium tracking-wide text-slate-600"><span class="flex justify-between">BIO SINGKAT / KARAKTER GAYA <span id="bcount">${draft.bio.length}/${BIO_MAX}</span></span>
+            <textarea id="bio" rows="3" maxlength="${BIO_MAX}" ${bioOk ? '' : 'disabled'} placeholder="${bioOk ? 'Contoh: Penyuka gaya minimalis…' : 'Kolom bio belum ada di database'}" class="${fld} py-2 resize-none">${esc(draft.bio)}</textarea></label>
+          <p class="mt-2 text-xs text-slate-500">Deskripsi ini digunakan oleh AI untuk menyelaraskan suasana outfit harian.</p>
+        </section>
+
+        <section class="${card}">
+          <h2 class="font-serif text-xl">Keamanan & Kata Sandi</h2>
+          <form id="pw-form" class="mt-4">
+            <label class="block text-xs font-medium tracking-wide text-slate-600">KATA SANDI SAAT INI
+              <input id="pw-cur" type="password" autocomplete="current-password" class="${fld} h-10"></label>
+            <label class="block mt-4 text-xs font-medium tracking-wide text-slate-600">KATA SANDI BARU
+              <input id="pw-new" type="password" autocomplete="new-password" placeholder="Minimal 8 karakter & simbol" class="${fld} h-10"></label>
+            <p id="pmsg" role="alert" class="mt-3 text-sm"></p>
+            <button id="pw-btn" class="mt-3 w-full h-10 rounded-md bg-sand text-sm font-medium hover:bg-[#E9E8E4]">Perbarui Kata Sandi</button>
+          </form>
+        </section>
+      </div>
+      <section id="tone-sec" class="${card}"></section>
+    </div>
+
+    <dialog id="panduan" class="rounded-xl p-6 max-w-md w-[92vw] backdrop:bg-black/40">
+      <h3 class="font-serif text-2xl">Panduan Vena & Perhiasan</h3>
+      <p class="mt-3 text-sm"><b>Tes vena:</b> lihat pembuluh di pergelangan tangan dengan cahaya alami. Kebiruan/ungu → Cool. Kehijauan → Warm. Campuran keduanya → Neutral.</p>
+      <p class="mt-3 text-sm"><b>Tes perhiasan:</b> perak yang tampak serasi → Cool. Emas yang tampak serasi → Warm. Keduanya serasi → Neutral.</p>
+      <button onclick="this.closest('dialog').close()" class="mt-5 h-10 px-4 rounded-md bg-navy text-white text-sm">Mengerti</button>
+    </dialog>
+  </main>
+
+  <div class="fixed bottom-0 inset-x-0 bg-cream/95 backdrop-blur border-t z-20">
+    <div class="max-w-[1280px] mx-auto px-4 sm:px-8 py-3 flex flex-wrap items-center gap-3">
+      <button onclick="logout()" class="text-sm text-rust font-medium">⎋ Keluar dari Akun (Logout)</button>
+      <span id="gmsg" role="alert" class="text-sm ml-2"></span>
+      <div class="ml-auto flex gap-3">
+        <button onclick="batal()" class="h-10 px-4 rounded-md bg-sand text-sm font-medium hover:bg-[#E9E8E4]">Batalkan Perubahan</button>
+        <button id="gsave" onclick="simpan()" class="h-10 px-5 rounded-md bg-ink text-white text-sm font-medium hover:bg-navy">Simpan Profil</button>
+      </div>
+    </div>
+  </div>`;
+
+  document.getElementById('nama').addEventListener('input', e => draft.nama = e.target.value);
+  document.getElementById('bio').addEventListener('input', e => { draft.bio = e.target.value; document.getElementById('bcount').textContent = e.target.value.length + '/' + BIO_MAX; });
+  document.getElementById('pw-form').addEventListener('submit', gantiSandi);
+  renderTone(); setStat(window._stat);
+}
+
+function renderTone() {
+  const on = draft.on;
+  const cards = TONES.map(t => {
+    const act = on && t.id != null && draft.toneId === t.id;
+    return `<button ${t.id == null ? 'disabled' : `onclick="pickTone(${t.id})"`} aria-pressed="${act}" class="w-full text-left rounded-xl p-4 border-2 ${act ? 'border-ink bg-white' : 'border-transparent bg-sand'} ${t.id == null ? 'opacity-50' : ''}">
+      <div class="flex items-start gap-3">
+        <span class="grid place-items-center w-9 h-9 rounded-lg ${act ? 'bg-blush text-rust' : 'bg-[#E9E8E4]'} text-lg shrink-0">${t.icon}</span>
+        <div class="flex-1 min-w-0">
+          <h3 class="font-serif text-xl">${t.title} ${act ? '<span class="align-middle ml-1 text-[11px] font-sans bg-rust text-white rounded-full px-2 py-0.5">Pilihan Aktif</span>' : ''}</h3>
+          <p class="text-xs text-slate-600 mt-0.5">${t.sub}</p>
+        </div>
+        <span class="w-5 h-5 rounded-full shrink-0 grid place-items-center ${act ? 'bg-ink text-white text-xs' : 'bg-[#E3E1DB]'}">${act ? '✓' : ''}</span>
+      </div>
+      <div class="flex items-center gap-2 mt-4">${t.dots.map(c => `<i class="w-6 h-6 rounded-full ring-1 ring-black/10" style="background:${c}"></i>`).join('')}<span class="ml-3 text-xs ${act ? 'text-rust' : 'text-slate-700'}">${t.spec}</span></div>
+      <p class="mt-3 text-sm text-slate-600">${t.id == null ? 'Tone ini belum ada di tabel tone_warna.' : t.desc}</p></button>`;
+  }).join('<div class="h-3"></div>');
+
+  document.getElementById('tone-sec').innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3"><span class="grid place-items-center w-10 h-10 rounded-lg bg-blush text-rust">✦</span><h2 class="font-serif text-2xl sm:text-3xl">AI Chromatic Skin Undertone</h2></div>
+      <span class="inline-flex items-center gap-2 text-xs font-medium rounded-full px-3 py-1.5 ${on ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-200 text-slate-600'}"><i class="w-1.5 h-1.5 rounded-full bg-current"></i>Status: ${on ? 'Aktif (ON)' : 'Nonaktif (OFF)'}</span>
+    </div>
+    <div class="mt-5 bg-sand rounded-lg p-4 flex items-center justify-between gap-4">
+      <div><h3 class="text-sm font-semibold">Aktifkan Penyesuaian Rekomendasi AI Berdasarkan Tone Kulit</h3>
+        <p class="text-xs text-slate-600 mt-1 max-w-md">Saat diaktifkan (ON), AI Mix & Match akan memprioritaskan harmoni warna atasan & bawahan yang paling menonjolkan dan menyatu dengan undertone kulit Anda.</p></div>
+      <button role="switch" aria-checked="${on}" aria-label="Aktifkan penyesuaian tone kulit" onclick="toggleTone()" class="relative w-14 h-8 rounded-full shrink-0 transition-colors ${on ? 'bg-ink' : 'bg-slate-300'}"><span class="absolute top-1 w-6 h-6 rounded-full bg-white transition-all ${on ? 'right-1' : 'left-1'}"></span></button>
+    </div>
+    <div class="flex items-center justify-between mt-6 mb-3 text-xs"><span class="tracking-wide text-slate-600">PILIH KARAKTERISTIK SPEKTRUM KULIT</span>
+      <button onclick="document.getElementById('panduan').showModal()" class="text-rust">ⓘ Panduan Vena & Perhiasan</button></div>
+    <div class="${on ? '' : 'opacity-50 pointer-events-none'}" ${on ? '' : 'aria-disabled="true"'}>${cards}</div>`;
+}
+
+function setStat(s) {
+  window._stat = s;
+  const e = document.getElementById('stat'); if (!e) return;
+  e.innerHTML = s ? `<p class="mt-1"><span class="font-serif text-3xl">${s.total}</span> <span class="text-xs text-slate-600">items</span></p><p class="text-xs text-slate-600 mt-1">${s.at} Atasan • ${s.bw} Bawahan</p>`
+                  : `<p class="mt-1 font-serif text-3xl">—</p><p class="text-xs text-slate-500 mt-1">Data belum dapat dimuat</p>`;
+}
+
+function pickTone(id) { draft.toneId = id; renderTone(); }
+function toggleTone() { draft.on = !draft.on; renderTone(); }
+function batal() { draft = { ...baseline }; render(); gmsg(''); }
+
+async function simpan() {
+  const nama = draft.nama.trim();
+  if (!nama) return gmsg('Nama lengkap tidak boleh kosong.');
+  const payload = { nama_profil: nama, id_tone: draft.on ? draft.toneId : noneId };
+  if (bioOk) payload.bio = draft.bio.trim() || null;
+  const b = document.getElementById('gsave'); b.disabled = true; b.textContent = 'Menyimpan…'; gmsg('');
+  const { data, error } = await db.from('users').update(payload).eq('auth_id', currentUser.id).select();
+  b.disabled = false; b.textContent = 'Simpan Profil';
+  if (error || !data || !data.length) return gmsg(error ? errId(error) : 'Perubahan tidak tersimpan. Periksa policy RLS dan grant update tabel users.');
+  try { if (draft.toneId != null) localStorage.setItem('wardrobein_tone', draft.toneId); } catch {}
+  draft.nama = nama; baseline = { ...draft }; userName = nama;
+  const l = document.querySelector('header a[href="profil.html"]'); if (l) l.textContent = nama;
+  document.getElementById('mname').textContent = nama;
+  gmsg('Profil berhasil disimpan.', true);
+}
+
+async function gantiSandi(e) {
+  e.preventDefault();
+  const m = document.getElementById('pmsg'), btn = document.getElementById('pw-btn');
+  const say = (t, ok) => { m.textContent = t; m.className = 'mt-3 text-sm ' + (ok ? 'text-emerald-800' : 'text-rust'); };
+  const cur = document.getElementById('pw-cur').value, nw = document.getElementById('pw-new').value;
+  if (!cur) return say('Isi kata sandi saat ini.');
+  if (nw.length < 8 || !/[^A-Za-z0-9]/.test(nw)) return say('Kata sandi baru minimal 8 karakter dan mengandung simbol.');
+  btn.disabled = true; say('');
+  const chk = await db.auth.signInWithPassword({ email: currentUser.email, password: cur });   // verifikasi sandi lama
+  if (chk.error) { btn.disabled = false; return say('Kata sandi saat ini salah.'); }
+  const { error } = await db.auth.updateUser({ password: nw });
+  btn.disabled = false;
+  if (error) return say(/different/i.test(error.message) ? 'Kata sandi baru harus berbeda dari yang lama.' : errId(error));
+  e.target.reset(); say('Kata sandi berhasil diperbarui.', true);
+}
+
+async function loadStat() {
+  if (user.id_user == null) return setStat(null);
+  const [p, k] = await Promise.all([
+    db.from('pakaian').select('id_kategori, status').eq('id_user', user.id_user),
+    db.from('kategori').select('id_kategori, nama_kategori, tipe')]);
+  if (p.error || k.error) return setStat(null);
+  const kat = Object.fromEntries((k.data || []).map(x => [x.id_kategori, (x.tipe || '') + ' ' + (x.nama_kategori || '')]));
+  const aktif = (p.data || []).filter(x => STATUS_AKTIF.includes(String(x.status || '').toLowerCase()));
+  setStat({ total: aktif.length,
+    at: aktif.filter(x => RE_ATASAN.test(kat[x.id_kategori] || '')).length,
+    bw: aktif.filter(x => RE_BAWAHAN.test(kat[x.id_kategori] || '')).length });
+}
+
+initAuth().then(async () => {
+  const sel = 'id_user, username, email, nama_profil, id_tone';
+  let r = await db.from('users').select(sel + ', bio').eq('auth_id', currentUser.id).maybeSingle();
+  if (r.error) { bioOk = false; r = await db.from('users').select(sel).eq('auth_id', currentUser.id).maybeSingle(); }
+  user = r.data || { id_user: null, username: userName, email: currentUser.email, nama_profil: userName, id_tone: null };
+
+  const t = await db.from('tone_warna').select('id_tone, nama_tone');
+  const rows = t.data || [];
+  TONES.forEach(x => { const f = rows.find(q => x.re.test(q.nama_tone || '')); x.id = f ? f.id_tone : null; });
+  const none = rows.find(q => NONE_RE.test(q.nama_tone || '') && !TONES.some(x => x.re.test(q.nama_tone || '')));
+  noneId = none ? none.id_tone : null;
+
+  let remembered = null; try { remembered = Number(localStorage.getItem('wardrobein_tone')) || null; } catch {}
+  const isOn = user.id_tone != null && user.id_tone !== noneId;
+  const first = (TONES.find(x => x.id != null) || {}).id ?? null;
+  baseline = { nama: user.nama_profil || user.username || '', bio: user.bio || '', on: isOn,
+               toneId: isOn ? user.id_tone : (TONES.some(x => x.id === remembered) ? remembered : first) };
+  draft = { ...baseline };
+  render(); loadStat();
+});
+</script>
+</body></html>
