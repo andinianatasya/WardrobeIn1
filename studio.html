@@ -16,43 +16,118 @@
 <script src="assets/supabase.js"></script>
 <script src="assets/app.js"></script>
 <script>
-function render(){
-  const T=S.tops.find(x=>x.id===S.selT), B=S.bottoms.find(x=>x.id===S.selB);
-  const list=(arr,sel,kind)=>arr.length?arr.map(i=>`
-    <button onclick="pick('${kind}','${i.id}')" aria-pressed="${i.id===sel}" class="w-full flex items-center gap-3 p-3 rounded-lg text-left ${i.id===sel?'bg-[#E6E4DF]':'bg-white hover:bg-white/70'}">
-      ${garment(i.hex)}
-      <span class="text-[11px] bg-sand px-2 py-0.5 rounded">${kind==='selT'?'ATASAN':'BAWAHAN'}</span>
-      <span class="text-[11px] font-mono text-slate-500">${i.hex.toUpperCase()}</span>
-      <span class="ml-auto w-5 h-5 rounded-full grid place-items-center ${i.id===sel?'bg-ink':'bg-sand'}">${i.id===sel?'<i class="w-2 h-2 rounded-full bg-white"></i>':''}</span>
-    </button>`).join(''):`<p class="text-sm text-slate-500 p-4">Belum ada pakaian tersedia. Kembalikan dari <a class="text-rust underline" href="history.html">Riwayat Outfit</a>.</p>`;
-  const slot=(it,l)=>`<div class="flex items-center gap-4 bg-sand rounded-lg p-4 max-w-sm w-full mx-auto">
-    ${it?garment(it.hex,'w-24 h-24'):'<div class="w-24 h-24 rounded-md border border-dashed border-slate-300"></div>'}
-    <div class="text-[11px] font-mono"><p>${it?it.hex.toUpperCase():'—'}</p><p class="text-emerald-900 font-sans">${l} ${it?'Aktif Dipilih':'belum dipilih'}</p></div></div>`;
+const BUCKET = 'wardrobe-media';
+const ERR = {
+  UNAUTHENTICATED: 'Sesi berakhir. Silakan masuk lagi.',
+  ITEM_NOT_AVAILABLE: 'Salah satu pakaian sudah tidak ada di lemari aktif. Muat ulang halaman.',
+  ITEM_NOT_FOUND: 'Pakaian tidak ditemukan di lemari Anda.',
+  INVALID_CATEGORY: 'Kategori pakaian tidak sesuai (atasan/bawahan).',
+  INVALID_INPUT: 'Pilihan tidak valid.'
+};
+const pesan = (e) => ERR[e.hint] || e.message || 'Terjadi kesalahan.';
+
+let tops = [], bottoms = [], selT = null, selB = null, harm, loading = true, err = '', busy = false, tokenH = 0;
+const T = () => tops.find(x => x.id_pakaian === selT), B = () => bottoms.find(x => x.id_pakaian === selB);
+
+function foto(i, cls) {
+  return `<div class="${cls} rounded-md bg-[#E9E7E2] relative shrink-0 overflow-hidden">${i.foto ? `<img src="${esc(i.foto)}" alt="${esc(i.nama_item || '')}" loading="lazy" class="w-full h-full object-cover">` : ''}
+    <span class="absolute bottom-1 left-1 w-2.5 h-2.5 rounded-full ring-1 ring-black/20" style="background:${esc(i.warna_dominan)}"></span></div>`;
+}
+function row(i, kind) {
+  const on = i.id_pakaian === (kind === 'T' ? selT : selB);
+  return `<button onclick="pick('${kind}',${i.id_pakaian})" aria-pressed="${on}" class="w-full flex items-center gap-3 p-3 rounded-lg text-left ${on ? 'bg-[#E6E4DF]' : 'bg-white hover:bg-white/70'}">
+    ${foto(i, 'w-12 h-14')}<span class="text-[11px] bg-sand px-2 py-0.5 rounded">${kind === 'T' ? 'ATASAN' : 'BAWAHAN'}</span>
+    <span class="text-[11px] font-mono text-slate-500">${esc((i.warna_dominan || '').toUpperCase())}</span>
+    <span class="ml-auto w-5 h-5 rounded-full grid place-items-center ${on ? 'bg-ink' : 'bg-sand'}">${on ? '<i class="w-2 h-2 rounded-full bg-white"></i>' : ''}</span></button>`;
+}
+const kosong = '<p class="text-sm text-slate-500 p-3">Belum ada pakaian di lemari aktif. <a href="tambah.html" class="text-rust underline">Tambah pakaian</a> atau kembalikan dari <a href="history.html" class="text-rust underline">Riwayat Outfit</a>.</p>';
+
+function renderCols() {
+  document.getElementById('col-top').innerHTML = loading ? '<p class="text-sm text-slate-500 p-3">Memuat…</p>' : (tops.map(i => row(i, 'T')).join('') || kosong);
+  document.getElementById('col-bot').innerHTML = loading ? '<p class="text-sm text-slate-500 p-3">Memuat…</p>' : (bottoms.map(i => row(i, 'B')).join('') || kosong);
+}
+function slot(i, label) {
+  return `<div class="flex items-center gap-4 bg-sand rounded-lg p-4 max-w-sm w-full mx-auto">
+    ${i ? foto(i, 'w-24 h-28') : '<div class="w-24 h-28 rounded-md border border-dashed border-slate-300 shrink-0"></div>'}
+    <div class="text-[11px] font-mono min-w-0"><p>${i ? esc((i.warna_dominan || '').toUpperCase()) : '—'}</p><p class="text-emerald-900 font-sans">${label} ${i ? 'Aktif Dipilih' : 'belum dipilih'}</p>${i ? `<p class="font-sans text-slate-500 truncate">${esc(i.nama_item || '')}</p>` : ''}</div></div>`;
+}
+function harmHtml() {
+  if (!selT || !selB || harm === 'err') return '';
+  const w = 'mt-4 text-center text-xs ';
+  if (harm === undefined) return `<p class="${w}text-slate-500">Menghitung keserasian warna…</p>`;
+  if (harm === null) return `<p class="${w}text-slate-500">Rekomendasi warna nonaktif (tone: None). <a href="profil.html" class="text-rust underline">Ubah di Profil</a></p>`;
+  if (harm.skor == null) return `<p class="${w}text-slate-500">Belum ada aturan warna untuk kombinasi ini.</p>`;
+  const c = harm.skor >= 0.8 ? 'bg-emerald-100 text-emerald-900' : harm.skor >= 0.5 ? 'bg-amber-100 text-amber-900' : 'bg-blush text-rust';
+  return `<p class="mt-4 text-center"><span class="inline-block text-xs font-medium rounded-full px-3 py-1 ${c}">${esc(harm.label)} · ${Math.round(harm.skor * 100)}% · tone ${esc(harm.nama_tone)}</span></p>`;
+}
+function renderStage() {
+  document.getElementById('stage').innerHTML = `
+    <div class="flex items-center justify-between text-xs"><span class="tracking-wide">STAGE CURASI 1:1 <span class="ml-1 bg-sand rounded px-1.5 py-0.5">Live Mix</span></span><button onclick="resetStage()" class="hover:text-rust">⟲ Reset Kanvas</button></div>
+    <div class="mt-4 space-y-3">${slot(T(), 'Atasan')}<p class="text-center text-[11px] text-slate-500 border-t pt-2">SILUET SAMBUNGAN</p>${slot(B(), 'Bawahan')}</div>
+    ${harmHtml()}
+    <p id="serr" role="alert" class="mt-3 text-center text-sm text-rust">${esc(err)}</p>
+    <button onclick="wear()" ${selT && selB && !busy ? '' : 'disabled'} class="mt-3 w-full h-12 inline-flex items-center justify-center gap-2 rounded-lg bg-ink text-white font-medium hover:bg-navy disabled:opacity-40">${busy ? 'Memproses…' : ic('hanger', 'w-5 h-5 brightness-0 invert') + 'Pakai Outfit Ini'}</button>
+    <p class="mt-3 text-center text-sm text-rust">Baju dan celana ini akan dikeluarkan dari lemari aktif dan dicatat di Riwayat Outfit.</p>`;
+}
+
+function shell() {
   document.getElementById('app').innerHTML = nav('studio') + `<main class="max-w-[1280px] mx-auto px-4 sm:px-8 py-8">
     <h1 class="font-serif text-4xl">Manual Studio Padu Padan</h1>
     <p class="mt-2 text-slate-600">Kreasikan kombinasi gaya Anda sendiri dari koleksi baju dan celana yang tersedia di lemari.</p>
-    <p class="mt-6 flex items-center gap-3 bg-sand rounded-lg p-4 text-sm"><span class="grid place-items-center w-8 h-8 rounded-lg bg-blush text-rust">!</span>
-      <span><b class="font-medium">Catatan:</b> Pakaian yang telah dipakai tidak disimpan dalam riwayat. Anda dapat menambahkannya kembali kapan saja melalui menu <a href="soon.html?p=tambah" class="text-rust">Tambah Pakaian</a>.</span></p>
+    <p class="mt-6 flex items-center gap-3 bg-sand rounded-lg p-4 text-sm"><span class="grid place-items-center w-8 h-8 rounded-lg bg-blush text-rust shrink-0">${ic('note', 'w-4 h-4')}</span>
+      <span><b class="font-medium">Catatan:</b> Pakaian yang dipakai keluar dari lemari aktif dan tercatat di <a href="history.html" class="text-rust">Riwayat Outfit</a>. Kembalikan setelah dicuci atau siap dipakai lagi.</span></p>
     <div class="grid lg:grid-cols-[1fr_1.6fr_1fr] gap-5 mt-6 items-start">
-      <section class="bg-sand rounded-xl p-4"><h2 class="font-serif text-xl">Pilih Atasan (Baju)</h2><p class="text-xs text-slate-500 mt-1 mb-3">Pilih 1 atasan untuk dimuat ke kanvas tengah.</p><div class="space-y-2">${list(S.tops,S.selT,'selT')}</div></section>
-      <section class="bg-white rounded-xl p-5 shadow-sm">
-        <div class="flex items-center justify-between text-xs"><span class="tracking-wide">STAGE CURASI 1:1 <span class="ml-1 bg-sand rounded px-1.5 py-0.5">Live Mix</span></span><button onclick="resetStage()" class="hover:text-rust">⟲ Reset Kanvas</button></div>
-        <div class="mt-4 space-y-3 pop">${slot(T,'Atasan')}<p class="text-center text-[11px] text-slate-500 border-t pt-2">SILUET SAMBUNGAN</p>${slot(B,'Bawahan')}</div>
-        <button onclick="wear()" ${T&&B?'':'disabled'} class="mt-5 w-full h-12 rounded-lg bg-ink text-white font-medium hover:bg-navy disabled:opacity-40">Pakai Outfit Ini</button>
-        <p class="mt-3 text-center text-sm text-rust">Baju dan celana ini akan langsung dikeluarkan & dihapus dari lemari Anda.</p>
-      </section>
-      <section class="bg-sand rounded-xl p-4"><h2 class="font-serif text-xl">Pilih Bawahan (Celana)</h2><p class="text-xs text-slate-500 mt-1 mb-3">Pilih 1 celana untuk melengkapi padu padan.</p><div class="space-y-2">${list(S.bottoms,S.selB,'selB')}</div></section>
+      <section class="bg-sand rounded-xl p-4"><h2 class="font-serif text-xl">Pilih Atasan (Baju)</h2><p class="text-xs text-slate-500 mt-1 mb-3">Pilih 1 atasan untuk dimuat ke kanvas tengah.</p><div id="col-top" class="space-y-2"></div></section>
+      <section id="stage" class="bg-white rounded-xl p-5 shadow-sm"></section>
+      <section class="bg-sand rounded-xl p-4"><h2 class="font-serif text-xl">Pilih Bawahan (Celana)</h2><p class="text-xs text-slate-500 mt-1 mb-3">Pilih 1 celana untuk melengkapi padu padan.</p><div id="col-bot" class="space-y-2"></div></section>
     </div></main>`;
+  renderCols(); renderStage();
 }
-function pick(k,id){S[k]=id;save();render()}
-function resetStage(){S.selT=S.selB=null;save();render()}
 
-function wear(){
-  const T=S.tops.find(x=>x.id===S.selT),B=S.bottoms.find(x=>x.id===S.selB); if(!T||!B)return;
-  S.tops=S.tops.filter(x=>x!==T); S.bottoms=S.bottoms.filter(x=>x!==B);
-  S.hist.unshift({id:Date.now(),title:'Padu Padan Manual',src:'Manual Studio',date:'Hari ini',status:'Sedang Dipakai',top:{...T,back:false},bottom:{...B,back:false}});
-  S.selT=S.tops[0]?.id||null; S.selB=S.bottoms[0]?.id||null; save(); render(); toast('Outfit dipakai. Pakaian dikeluarkan dari lemari.');
+function pick(k, id) { if (k === 'T') selT = id; else selB = id; err = ''; renderCols(); renderStage(); cekHarm(); }
+function resetStage() { selT = selB = null; err = ''; renderCols(); renderStage(); }
+
+async function cekHarm() {   // evaluate_color_harmony: null jika tone None
+  const t = T(), b = B(), tk = ++tokenH;
+  if (!t || !b) { harm = undefined; return renderStage(); }
+  harm = undefined; renderStage();
+  const r = await db.rpc('evaluate_color_harmony', { p_kelompok_atasan: t.kelompok_warna, p_kelompok_bawahan: b.kelompok_warna });
+  if (tk !== tokenH) return;
+  harm = r.error ? 'err' : r.data;
+  renderStage();
 }
-initAuth().then(render);
+
+/* POP: use_outfit_pop memeriksa kepemilikan, membuat outfit + riwayat, dan mengubah status pakaian jadi 'dipakai' */
+async function wear() {
+  if (busy || !selT || !selB) return;
+  busy = true; err = ''; renderStage();
+  const { error } = await db.rpc('use_outfit_pop', {
+    p_id_atasan: selT, p_id_bawahan: selB, p_nama_outfit: null, p_sumber: 'manual', p_id_style: null, p_skor: null });
+  busy = false;
+  if (error) { err = pesan(error); return renderStage(); }
+  tops = tops.filter(x => x.id_pakaian !== selT); bottoms = bottoms.filter(x => x.id_pakaian !== selB);
+  selT = tops[0] ? tops[0].id_pakaian : null; selB = bottoms[0] ? bottoms[0].id_pakaian : null;
+  renderCols(); renderStage(); cekHarm();
+  toast('Outfit dipakai. Lihat di Riwayat Outfit.');
+}
+
+initAuth().then(async () => {
+  shell();
+  const u = await db.from('users').select('id_user').eq('auth_id', currentUser.id).maybeSingle();
+  if (u.error || !u.data) { loading = false; err = 'Data akun tidak ditemukan.'; return shell(); }
+  const p = await db.from('pakaian').select('id_pakaian, nama_item, warna_dominan, kelompok_warna, url_foto, kategori(tipe)')
+    .eq('id_user', u.data.id_user).eq('status', 'closet').order('id_pakaian', { ascending: false });
+  if (p.error) { loading = false; err = 'Pakaian tidak dapat dimuat: ' + p.error.message; return shell(); }
+  const all = p.data || [];
+  const paths = all.map(x => x.url_foto).filter(x => x && !/^https?:/.test(x)), urls = {};
+  if (paths.length) { const s = await db.storage.from(BUCKET).createSignedUrls(paths, 3600); (s.data || []).forEach(o => { if (o.signedUrl) urls[o.path] = o.signedUrl; }); }
+  all.forEach(x => { x.foto = /^https?:/.test(x.url_foto || '') ? x.url_foto : (urls[x.url_foto] || ''); });
+  tops = all.filter(x => x.kategori && x.kategori.tipe === 'atasan'); bottoms = all.filter(x => x.kategori && x.kategori.tipe === 'bawahan');
+  // dari Katalog: studio.html?pakaian=ID memilih pakaian itu lebih dulu
+  const want = Number(new URLSearchParams(location.search).get('pakaian'));
+  selT = (tops.find(x => x.id_pakaian === want) || tops[0] || {}).id_pakaian ?? null;
+  selB = (bottoms.find(x => x.id_pakaian === want) || bottoms[0] || {}).id_pakaian ?? null;
+  loading = false; renderCols(); renderStage(); cekHarm();
+});
 </script>
 </body></html>

@@ -34,7 +34,16 @@
         <label class="block mt-5 text-xs font-medium tracking-wide text-slate-600">ALAMAT EMAIL
           <input id="email" type="email" required autocomplete="email" placeholder="nama@email.com" class="mt-1.5 w-full h-10 px-3 rounded-md bg-sand text-sm placeholder:text-slate-400 border border-transparent focus:border-navy"></label>
         <label class="block mt-5 text-xs font-medium tracking-wide text-slate-600">KATA SANDI
-          <input id="password" type="password" required minlength="8" autocomplete="new-password" placeholder="Min. 8 karakter & simbol" class="mt-1.5 w-full h-10 px-3 rounded-md bg-sand text-sm placeholder:text-slate-400 border border-transparent focus:border-navy"></label>
+          <div class="relative mt-1.5">
+            <input id="password" type="password" required minlength="8" autocomplete="new-password" placeholder="Min. 8 karakter & simbol" class="w-full h-10 pl-3 pr-11 rounded-md bg-sand text-sm placeholder:text-slate-400 border border-transparent focus:border-navy">
+            <button type="button" id="toggle-pw" aria-label="Tampilkan kata sandi" aria-pressed="false" class="absolute inset-y-0 right-0 w-11 grid place-items-center">
+              <span class="relative block">
+                <img src="assets/icons/mata.svg" alt="" class="w-[17px] h-3 object-contain hover:brightness-75">
+                <i id="pw-slash" class="absolute left-0 right-0 top-1/2 h-0.5 bg-slate-500 rotate-[35deg]"></i>
+              </span>
+            </button>
+          </div>
+        </label>
         <p id="msg" role="alert" class="mt-4 text-sm text-rust"></p>
         <button id="submit" class="mt-6 w-full h-11 rounded-md bg-navy text-white text-sm font-medium hover:bg-ink">Buat Akun & Mulai Tata Lemari →</button>
       </form>
@@ -45,39 +54,50 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="assets/supabase.js"></script>
 <script>
-  db.auth.getSession().then(({data}) => { if (data.session) location.href = 'studio.html'; });
-  const BTN = 'Buat Akun & Mulai Tata Lemari →';
-  const toUsername = (v) => v.trim().toLowerCase().replace(/[^a-z0-9_.]/g, '').slice(0, 43);
-  const uInput = document.getElementById('username');
-  uInput.addEventListener('input', () => { document.getElementById('upreview').textContent = toUsername(uInput.value) || '—'; });
+db.auth.getSession().then(({data}) => { if (data.session) location.href = 'studio.html'; });
 
-  document.getElementById('register-form').addEventListener('submit', async (e) => {
-    e.preventDefault(); showMsg('');
-    const nama = uInput.value.trim();
-    const uname = toUsername(nama);
-    const email = document.getElementById('email').value.trim();
-    const password = document.getElementById('password').value;
-    if (uname.length < 3) return showMsg('Nama pengguna minimal 3 huruf/angka (spasi dan simbol tidak dihitung).');
-    if (password.length < 8 || !/[^A-Za-z0-9]/.test(password))
-      return showMsg('Kata sandi minimal 8 karakter dan mengandung simbol.');
+const BTN = 'Buat Akun & Mulai Tata Lemari →';
+// Aturan sama dengan trigger handle_new_user di database
+const toUsername = (v) => v.trim().toLowerCase().replace(/[^a-z0-9_.]/g, '').slice(0, 43);
+const uInput = document.getElementById('username');
+uInput.addEventListener('input', () => { document.getElementById('upreview').textContent = toUsername(uInput.value) || '—'; });
 
-    setBusy(true, 'Membuat akun…');
-    const { data, error } = await db.auth.signUp({
-      email, password,
-      options: { data: { username: uname, nama_profil: nama } }
-    });
-    if (error) { showMsg(errId(error)); setBusy(false, BTN); return; }
+document.getElementById('register-form').addEventListener('submit', async (e) => {
+  e.preventDefault(); showMsg('');
+  const nama = uInput.value.trim();
+  const uname = toUsername(nama);
+  const email = document.getElementById('email').value.trim();
+  const password = document.getElementById('password').value;
+  if (uname.length < 3) return showMsg('Nama pengguna minimal 3 huruf/angka (spasi dan simbol tidak dihitung).');
+  if (password.length < 8 || !/[^A-Za-z0-9]/.test(password))
+    return showMsg('Kata sandi minimal 8 karakter dan mengandung simbol.');
 
-    if (data.user && data.user.identities && data.user.identities.length === 0) {
-      showMsg('Email sudah terdaftar. Silakan masuk.'); setBusy(false, BTN); return;
-    }
-    if (!data.session) {   // konfirmasi email masih menyala
-      showMsg('Akun dibuat. Cek email Anda untuk konfirmasi, lalu masuk.', true); setBusy(false, BTN); return;
-    }
-    
-    await db.auth.signOut();
-    try { sessionStorage.setItem('regEmail', email); } catch {}
-    location.href = 'login.html?registered=1';
+  setBusy(true, 'Membuat akun…');
+  const { data, error } = await db.auth.signUp({
+    email, password,
+    options: { data: { username: uname, nama_profil: nama } }   // dibaca trigger handle_new_user
   });
+  if (error) { showMsg(errId(error)); setBusy(false, BTN); return; }
+
+  // Email sudah terdaftar: Supabase mengembalikan user tanpa identities
+  if (data.user && data.user.identities && data.user.identities.length === 0) {
+    showMsg('Email sudah terdaftar. Silakan masuk.'); setBusy(false, BTN); return;
+  }
+  if (!data.session) {   // konfirmasi email masih menyala
+    showMsg('Akun dibuat. Cek email Anda untuk konfirmasi, lalu masuk.', true); setBusy(false, BTN); return;
+  }
+  // Akun jadi → keluar dulu, lalu arahkan ke halaman login
+  await db.auth.signOut();
+  try { sessionStorage.setItem('regEmail', email); } catch {}
+  location.href = 'login.html?registered=1';
+});
+
+document.getElementById('toggle-pw').addEventListener('click', (e) => {
+  const input = document.getElementById('password'), show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  e.currentTarget.setAttribute('aria-pressed', show);
+  e.currentTarget.setAttribute('aria-label', show ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi');
+  document.getElementById('pw-slash').classList.toggle('hidden', show);
+});
 </script>
 </body></html>

@@ -17,7 +17,8 @@
 <script src="assets/app.js"></script>
 <script>
 
-const BUCKET = 'pakaian';          // nama bucket Storage
+const BUCKET = 'wardrobe-media';  // bucket privat, batas 500 KB, hanya JPEG/PNG
+const MAX_BYTES = 450 * 1000;      // target ukuran foto (di bawah batas 500 KB)
 const STATUS_BARU = 'closet';      // pakaian_status_check: 'closet' | 'dipakai'
 const MAX_SIDE = 1000;             // sisi terpanjang foto setelah dikompres (px)
 // kelompok harus sama dengan aturan_warna: netral | hangat | dingin
@@ -32,8 +33,10 @@ const LABEL_TIPE = { atasan: 'Baju (Atasan)', bawahan: 'Celana (Bawahan)' };
 
 let kategori = [], tipe = 'atasan', katId = null, hex = null, preset = null, photo = null, stream = null, photoUrl = null, busy = false;
 const $ = (id) => document.getElementById(id);
+const fmsg = (t, ok) => { const e = $('fmsg'); if (e) { e.textContent = t || ''; e.className = 'mt-3 text-sm ' + (ok ? 'text-emerald-800' : 'text-rust'); } };
 const say = (t, ok) => { const e = $('msg'); e.textContent = t || ''; e.className = 'mt-4 text-sm ' + (ok ? 'text-emerald-800' : 'text-rust'); };
 
+/* ---------- warna ---------- */
 const toRgb = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 function grupDariHex(h) {   // warna Custom → netral | hangat | dingin
   let [r, g, b] = toRgb(h).map(v => v / 255);
@@ -54,6 +57,7 @@ function nearestPreset(h) {
   return bd < 70 ? best : null;
 }
 
+/* ---------- tampilan ---------- */
 function render() {
   const tipes = [...new Set(kategori.map(k => k.tipe))];
   document.getElementById('app').innerHTML = nav('tambah') + `
@@ -68,14 +72,15 @@ function render() {
           <img id="pimg" class="hidden absolute inset-0 w-full h-full object-contain" alt="Pratinjau pakaian">
           <p id="pempty" class="absolute inset-0 grid place-items-center text-sm text-slate-500 text-center px-6">Belum ada foto. Buka kamera atau unggah gambar pakaian.</p>
           <i class="pointer-events-none absolute top-3 left-3 w-8 h-8 border-t-2 border-l-2 border-rust"></i><i class="pointer-events-none absolute top-3 right-3 w-8 h-8 border-t-2 border-r-2 border-rust"></i>
-          <button id="rescan" onclick="deteksi()" class="hidden absolute bottom-3 left-3 text-xs bg-white/90 rounded-md px-3 py-1.5 hover:bg-white">⟳ Pindai Ulang</button>
+          <button id="rescan" onclick="deteksi(true)" class="hidden absolute bottom-3 left-3 text-xs bg-white/90 rounded-md px-3 py-1.5 hover:bg-white">⟳ Pindai Ulang</button>
         </div>
         <div class="grid sm:grid-cols-2 gap-3 mt-4">
-          <button id="btn-cam" onclick="bukaKamera()" class="h-11 rounded-md bg-ink text-white text-sm font-medium hover:bg-navy">Buka Kamera Langsung</button>
-          <button onclick="document.getElementById('file').click()" class="h-11 rounded-md bg-[#E9E8E4] text-sm font-medium hover:bg-[#DFDDD7]">Upload File Gambar</button>
+          <button id="btn-cam" onclick="bukaKamera()" class="h-11 inline-flex items-center justify-center gap-2 rounded-md bg-ink text-white text-sm font-medium hover:bg-navy">${ic('camera', 'w-4 h-4 brightness-0 invert')} Buka Kamera Langsung</button>
+          <button onclick="document.getElementById('file').click()" class="h-11 inline-flex items-center justify-center gap-2 rounded-md bg-[#E9E8E4] text-sm font-medium hover:bg-[#DFDDD7]">${ic('upload')} Upload File Gambar</button>
         </div>
         <input id="file" type="file" accept="image/*" class="hidden">
         <input id="camin" type="file" accept="image/*" capture="environment" class="hidden">
+        <p id="fmsg" role="alert" class="mt-3 text-sm text-rust"></p>
       </section>
 
       <section class="bg-sand rounded-xl p-6">
@@ -88,8 +93,11 @@ function render() {
         <div class="grid sm:grid-cols-2 gap-3 mt-2">${tipes.map(t => {
           const on = t === tipe, subs = kategori.filter(k => k.tipe === t).map(k => k.nama_kategori).join(', ');
           return `<button onclick="pilihTipe('${t}')" aria-pressed="${on}" class="text-left rounded-lg px-4 py-3 ${on ? 'bg-ink text-white' : 'bg-white hover:bg-white/70'}">
-            <span class="flex items-center justify-between text-sm font-medium">${esc(LABEL_TIPE[t] || t)}${on ? '<span>✓</span>' : ''}</span>
-            <span class="block text-[11px] ${on ? 'text-white/80' : 'text-slate-500'}">${esc(subs)}</span></button>`; }).join('')}
+            <span class="flex items-center gap-3">
+              ${ic(t === 'atasan' ? 'shirt' : 'pants', 'w-4 h-4 brightness-0 ' + (on ? 'invert' : ''))}
+              <span class="flex-1 min-w-0"><span class="block text-sm font-medium">${esc(LABEL_TIPE[t] || t)}</span>
+                <span class="block text-[11px] ${on ? 'text-white/80' : 'text-slate-500'}">${esc(subs)}</span></span>
+              ${on ? '<span>✓</span>' : ''}</span></button>`; }).join('')}
         </div>
         <div id="subs" class="flex flex-wrap gap-2 mt-3"></div>
 
@@ -102,15 +110,17 @@ function render() {
 
         <p id="msg" role="alert" class="mt-4 text-sm"></p>
         <div class="flex gap-3 mt-4">
-          <button id="save" onclick="simpan()" class="flex-1 h-12 rounded-lg bg-ink text-white text-sm font-medium hover:bg-navy disabled:opacity-50">Simpan ke Katalog Lemari</button>
+          <button id="save" onclick="simpan()" class="flex-1 h-12 inline-flex items-center justify-center gap-2 rounded-lg bg-ink text-white text-sm font-medium hover:bg-navy disabled:opacity-50">${ic('save', 'w-4 h-4 brightness-0 invert')} Simpan ke Katalog Lemari</button>
           <button onclick="resetForm()" class="px-5 h-12 rounded-lg bg-[#E9E8E4] text-sm font-medium hover:bg-[#DFDDD7]">Batal / Reset</button>
         </div>
       </section>
     </div>
   </main>`;
 
-  $('file').addEventListener('change', e => e.target.files[0] && proses(e.target.files[0]));
-  $('camin').addEventListener('change', e => e.target.files[0] && proses(e.target.files[0]));
+  const pilihFile = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) proses(f); };
+  $('file').addEventListener('change', pilihFile);
+  $('camin').addEventListener('change', pilihFile);
+  $('pimg').onerror = () => fmsg('Pratinjau foto gagal dimuat.');
   $('cpick').addEventListener('input', e => setHex(e.target.value, null));
   renderSubs(); renderPalet(); renderFoto();
   if (!kategori.length) say('Daftar kategori tidak dapat dimuat. Periksa policy baca tabel kategori.');
@@ -133,7 +143,7 @@ function renderFoto() {
   $('vid').classList.toggle('hidden', !cam);
   $('pempty').classList.toggle('hidden', has || cam);
   $('rescan').classList.toggle('hidden', !has || cam);
-  $('btn-cam').textContent = cam ? 'Ambil Foto' : 'Buka Kamera Langsung';
+  $('btn-cam').innerHTML = ic('camera', 'w-4 h-4 brightness-0 invert') + (cam ? ' Ambil Foto' : ' Buka Kamera Langsung');
   if (has) $('pimg').src = photoUrl;
 }
 function pilihTipe(t) { tipe = t; katId = (kategori.find(k => k.tipe === t) || {}).id_kategori ?? null; render(); }
@@ -148,29 +158,61 @@ async function bukaKamera() {
     $('vid').srcObject = stream; await $('vid').play(); renderFoto(); say('');
   } catch { stream = null; say('Kamera tidak dapat diakses. Memakai kamera bawaan perangkat / pilih file.'); $('camin').click(); }
 }
-function stopKamera() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; }
+function stopKamera() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null;
+  const v = $('vid'); if (v) v.srcObject = null;
+}
 function ambilFoto() {
   const v = $('vid'), c = document.createElement('canvas');
   c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0);
   stopKamera(); c.toBlob(b => proses(b), 'image/jpeg', 0.95);
 }
-async function proses(file) {   // kompres, lalu deteksi warna
-  try {
-    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
-    const k = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
-    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-    photo = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
-    if (photoUrl) URL.revokeObjectURL(photoUrl);
-    photoUrl = URL.createObjectURL(photo); renderFoto(); say('');
-    $('pimg').onload = deteksi;
-  } catch { say('Gambar tidak dapat dibaca. Coba file lain.'); }
+async function muat(file) {   // → {src, w, h}; beberapa cara karena dukungan browser berbeda-beda
+  try { const b = await createImageBitmap(file, { imageOrientation: 'from-image' }); return { src: b, w: b.width, h: b.height }; } catch {}
+  try { const b = await createImageBitmap(file); return { src: b, w: b.width, h: b.height }; } catch {}
+  const url = URL.createObjectURL(file), img = new Image();
+  img.src = url; await img.decode();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  return { src: img, w: img.naturalWidth, h: img.naturalHeight };
 }
-function deteksi() {   // warna dominan dari 60% bagian tengah foto
+async function kompres(g) {   // turunkan kualitas, lalu ukuran, sampai muat di batas bucket
+  let side = MAX_SIDE;
+  for (let t = 0; t < 6; t++) {
+    const k = Math.min(1, side / Math.max(g.w, g.h));
+    const c = document.createElement('canvas'); c.width = Math.round(g.w * k); c.height = Math.round(g.h * k);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);   // PNG transparan → latar putih
+    x.drawImage(g.src, 0, 0, c.width, c.height);
+    for (const q of [0.85, 0.75, 0.65, 0.55, 0.45]) {
+      const b = await new Promise(r => c.toBlob(r, 'image/jpeg', q));
+      if (b && b.size <= MAX_BYTES) return b;
+    }
+    side = Math.round(side * 0.8);
+  }
+  return null;
+}
+async function proses(file) {   // kompres, tampilkan, lalu deteksi warna
+  stopKamera(); fmsg('');
+  try {
+    if (file.type && !/^image\//.test(file.type)) return fmsg('Pilih file gambar (JPG atau PNG).');
+    const b = await kompres(await muat(file));
+    if (!b) return fmsg('Foto terlalu besar untuk dikompres. Coba foto lain.');
+    photo = b;
+    if (photoUrl) URL.revokeObjectURL(photoUrl);
+    photoUrl = URL.createObjectURL(photo);
+    $('pimg').onload = deteksi;
+    renderFoto(); say('');
+  } catch (e) { console.error(e); fmsg('Gambar tidak dapat dibaca: ' + (e.message || e)); }
+}
+let scanMode = 0;
+const SCAN = [0.6, 0.35, 0.85];   // porsi area tengah foto yang dipindai
+function deteksi(ulang) {   // warna dominan dari bagian tengah foto; "Pindai Ulang" ganti ukuran area
   const img = $('pimg'); if (!img.naturalWidth) return;
+  scanMode = ulang === true ? (scanMode + 1) % SCAN.length : 0;
+  const f = SCAN[scanMode], m = (1 - f) / 2;
   const N = 40, c = document.createElement('canvas'); c.width = c.height = N;
   const x = c.getContext('2d'), w = img.naturalWidth, h = img.naturalHeight;
-  x.drawImage(img, w * .2, h * .2, w * .6, h * .6, 0, 0, N, N);
+  x.drawImage(img, w * m, h * m, w * f, h * f, 0, 0, N, N);
   const d = x.getImageData(0, 0, N, N).data, bk = {};
   for (let i = 0; i < d.length; i += 4) {
     const key = (d[i] >> 5) << 6 | (d[i+1] >> 5) << 3 | (d[i+2] >> 5), o = bk[key] || (bk[key] = { n: 0, r: 0, g: 0, b: 0 });
@@ -179,8 +221,10 @@ function deteksi() {   // warna dominan dari 60% bagian tengah foto
   const t = Object.values(bk).sort((a, b) => b.n - a.n)[0];
   const h2 = '#' + [t.r, t.g, t.b].map(v => Math.round(v / t.n).toString(16).padStart(2, '0')).join('');
   setHex(h2, nearestPreset(h2));
+  if (ulang === true) fmsg(`Dipindai ulang (area tengah ${Math.round(f * 100)}%): ${hex}`, true); else fmsg('');
 }
 
+/* ---------- simpan ---------- */
 function resetForm() {
   stopKamera(); if (photoUrl) URL.revokeObjectURL(photoUrl);
   photo = photoUrl = hex = preset = null; if ($('file')) $('file').value = '';
@@ -196,7 +240,7 @@ async function simpan() {
   const grup = preset !== null ? PRESETS[preset].g : grupDariHex(hex);
   const nama = kat.nama_kategori + ' ' + (preset !== null ? PRESETS[preset].n : 'Custom');
   busy = true; $('save').disabled = true; $('save').textContent = 'Menyimpan…'; say('');
-  const fin = () => { busy = false; $('save').disabled = false; $('save').textContent = 'Simpan ke Katalog Lemari'; };
+  const fin = () => { busy = false; $('save').disabled = false; $('save').innerHTML = ic('save', 'w-4 h-4 brightness-0 invert') + ' Simpan ke Katalog Lemari'; };
 
   const u = await db.from('users').select('id_user').eq('auth_id', currentUser.id).maybeSingle();
   if (u.error || !u.data) { fin(); return say('Data akun tidak ditemukan. Periksa policy baca tabel users.'); }
@@ -204,7 +248,7 @@ async function simpan() {
   const path = `${currentUser.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
   const up = await db.storage.from(BUCKET).upload(path, photo, { contentType: 'image/jpeg' });
   if (up.error) { fin(); return say('Foto gagal diunggah: ' + up.error.message); }
-  const url = db.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+  const url = path;   // bucket privat: simpan path; tampilkan lewat signed URL
 
   const ins = await db.from('pakaian').insert({
     id_user: u.data.id_user, id_kategori: katId, nama_item: nama,

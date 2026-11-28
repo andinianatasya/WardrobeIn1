@@ -31,8 +31,16 @@
         <label class="block mt-5 text-xs font-medium tracking-wide text-slate-600">ALAMAT EMAIL
           <input id="email" type="email" required autocomplete="email" placeholder="kelompok6@gmail.com" class="mt-1.5 w-full h-10 px-3 rounded-md bg-sand text-sm placeholder:text-slate-400 border border-transparent focus:border-navy"></label>
         <div class="flex justify-between mt-5 text-xs font-medium text-slate-600"><span>KATA SANDI</span><a href="#" id="forgot" class="text-rust">Lupa kata sandi?</a></div>
-        <input id="password" type="password" required minlength="8" autocomplete="current-password" placeholder="Minimal 8 karakter" class="mt-1.5 w-full h-10 px-3 rounded-md bg-sand text-sm placeholder:text-slate-400 border border-transparent focus:border-navy">
-        <label class="flex items-center gap-2 mt-4 text-xs text-slate-700"><input type="checkbox" class="accent-navy"> Ingat sesi saya di perangkat ini</label>
+        <div class="relative mt-1.5">
+          <input id="password" type="password" required minlength="8" autocomplete="current-password" placeholder="Minimal 8 karakter" class="w-full h-10 pl-3 pr-11 rounded-md bg-sand text-sm placeholder:text-slate-400 border border-transparent focus:border-navy">
+          <button type="button" id="toggle-pw" aria-label="Tampilkan kata sandi" aria-pressed="false" class="absolute inset-y-0 right-0 w-11 grid place-items-center">
+            <span class="relative block">
+              <img src="assets/icons/mata.svg" alt="" class="w-[17px] h-3 object-contain hover:brightness-75">
+              <i id="pw-slash" class="absolute left-0 right-0 top-1/2 h-0.5 bg-slate-500 rotate-[35deg]"></i>
+            </span>
+          </button>
+        </div>
+        <label class="flex items-center gap-2 mt-4 text-xs text-slate-700"><input id="remember" type="checkbox" class="accent-navy"> Ingat sesi saya di perangkat ini</label>
         <p id="msg" role="alert" class="mt-4 text-sm text-rust"></p>
         <button id="submit" class="mt-5 w-full h-11 rounded-md bg-navy text-white text-sm font-medium hover:bg-ink">Masuk ke WardrobeIn →</button>
       </form>
@@ -45,16 +53,28 @@
 <script>
 db.auth.getSession().then(({data}) => { if (data.session) location.href = 'studio.html'; });
 
-if (new URLSearchParams(location.search).get('registered')) {
+const qs = new URLSearchParams(location.search);
+if (qs.get('registered')) {
   showMsg('Akun berhasil dibuat. Silakan masuk dengan email dan kata sandi Anda.', true);
   try {
     const em = sessionStorage.getItem('regEmail');
     if (em) { document.getElementById('email').value = em; sessionStorage.removeItem('regEmail'); document.getElementById('password').focus(); }
   } catch {}
 }
+if (qs.get('reset')) showMsg('Kata sandi berhasil diubah. Silakan masuk dengan kata sandi baru.', true);
 
 document.getElementById('login-form').addEventListener('submit', async (e) => {
   e.preventDefault(); showMsg(''); setBusy(true, 'Memproses…');
+
+  // Ingat sesi: dicentang → localStorage (tetap login), tidak → sessionStorage (hilang saat browser ditutup)
+  const rememberMe = document.getElementById('remember').checked;
+  try { localStorage.setItem(REMEMBER_KEY, rememberMe ? '1' : '0'); } catch {}
+  const stale = rememberMe ? sessionStorage : localStorage;   // hapus sisa sesi di penyimpanan yang tidak dipakai
+  Object.keys(stale)
+    .filter(k => k.startsWith('sb-') && k.endsWith('-auth-token'))
+    .forEach(k => stale.removeItem(k));
+  db = makeClient(rememberMe);
+
   const { error } = await db.auth.signInWithPassword({
     email: document.getElementById('email').value.trim(),
     password: document.getElementById('password').value
@@ -67,8 +87,16 @@ document.getElementById('forgot').addEventListener('click', async (e) => {
   e.preventDefault();
   const email = document.getElementById('email').value.trim();
   if (!email) return showMsg('Isi alamat email dulu, lalu klik "Lupa kata sandi?".');
-  const { error } = await db.auth.resetPasswordForEmail(email);
+  const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: new URL('reset.html', location.href).href });
   error ? showMsg(errId(error)) : showMsg('Tautan reset kata sandi telah dikirim ke email Anda.', true);
+});
+
+document.getElementById('toggle-pw').addEventListener('click', (e) => {
+  const input = document.getElementById('password'), show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  e.currentTarget.setAttribute('aria-pressed', show);
+  e.currentTarget.setAttribute('aria-label', show ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi');
+  document.getElementById('pw-slash').classList.toggle('hidden', show);
 });
 </script>
 </body></html>
