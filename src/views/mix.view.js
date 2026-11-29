@@ -1,17 +1,16 @@
 import { ROUTES } from '../config/constants.js';
 import { resolvePhotoUrl } from '../services/storage.service.js';
-import { esc } from '../utils/dom.util.js';
+import { esc, safeHex } from '../utils/dom.util.js';
 import { pageUrl } from '../utils/path.util.js';
 import { ic } from './components/icons.component.js';
-import { renderNavbar } from './components/navbar.component.js';
 
-const hexText = (item) => esc((item.warna_dominan || '').toUpperCase());
+const hexText = (item) => esc((item.warna_dominan || '—').toUpperCase());
 
 function renderImage(item, urlCache) {
   const src = resolvePhotoUrl(item.url_foto, urlCache);
   return src
     ? `<img src="${esc(src)}" alt="${esc(item.nama_item || '')}" loading="lazy" class="w-full h-full object-cover">`
-    : '';
+    : '<div class="w-full h-full grid place-items-center text-xs text-slate-400">Tanpa foto</div>';
 }
 
 function renderScorePill(rec) {
@@ -26,37 +25,42 @@ function renderScorePill(rec) {
 }
 
 function renderPanel(label, item, urlCache) {
-  return `<div class="bg-sand rounded-xl p-4"><div class="flex items-center justify-between text-xs tracking-wide"><span>${label}</span>
-    <span class="font-mono text-[11px] bg-[#E6E4DF] rounded-full px-2.5 py-0.5">${hexText(item)}</span></div>
-    <div class="mt-3 aspect-[3/4] rounded-lg overflow-hidden bg-[#E9E7E2]">${renderImage(item, urlCache)}</div></div>`;
+  const hex = safeHex(item.warna_dominan);
+  return `<div class="bg-sand rounded-xl p-4"><div class="flex items-center justify-between gap-2 text-xs tracking-wide"><span class="font-medium">${label}</span>
+    <span class="inline-flex items-center gap-1.5 font-mono text-[11px] bg-[#E6E4DF] rounded-full px-2.5 py-0.5"><i aria-hidden="true" class="w-2.5 h-2.5 rounded-full ring-1 ring-black/15 shrink-0 bg-[${hex}]"></i>${hexText(item)}</span></div>
+    <div class="mt-3 aspect-[3/4] rounded-lg overflow-hidden bg-[#E9E7E2]">${renderImage(item, urlCache)}</div>
+    ${item.nama_item ? `<p class="mt-2.5 text-xs font-medium text-slate-700 truncate">${esc(item.nama_item)}</p>` : ''}</div>`;
 }
 
 function renderPrimaryCard(rec, { busy, toneNone, urlCache }) {
   return `<section class="bg-white rounded-xl shadow-md overflow-hidden max-w-[820px]">
-    <div class="grid sm:grid-cols-2 gap-4 p-6">${renderPanel('ATASAN', rec.t, urlCache)}${renderPanel('BAWAHAN', rec.b, urlCache)}</div>
-    <div class="bg-[#EAE8E3] px-6 py-4">
-      <div class="flex flex-wrap items-center gap-4">
-        <button data-action="wear" data-index="0" ${busy ? 'disabled' : ''} class="h-11 px-5 inline-flex items-center gap-2 rounded-md bg-[#A63D26] text-white text-sm font-medium hover:bg-[#8E321F] disabled:opacity-50">${ic('hanger', 'w-4 h-4 brightness-0 invert')} ${busy ? 'Memproses…' : 'Pakai Outfit Ini (Keluarkan dari Lemari)'}</button>
+    <div class="grid sm:grid-cols-2 gap-4 p-4 sm:p-6">${renderPanel('ATASAN', rec.t, urlCache)}${renderPanel('BAWAHAN', rec.b, urlCache)}</div>
+    <div class="bg-[#EAE8E3] px-4 sm:px-6 py-4">
+      <div class="flex flex-wrap items-center gap-3 sm:gap-4">
+        <button type="button" data-action="wear" data-index="0" ${busy ? 'disabled' : ''} class="h-11 px-5 inline-flex items-center gap-2 rounded-md bg-rust text-white text-sm font-medium hover:bg-rust/90 transition-colors disabled:opacity-50">${ic('hanger', 'w-4 h-4 brightness-0 invert')} ${busy ? 'Memproses…' : 'Pakai Outfit Ini (Keluarkan dari Lemari)'}</button>
         ${renderScorePill(rec)}${toneNone ? '<span class="text-xs text-slate-600">Rekomendasi warna nonaktif (tone: None).</span>' : ''}
       </div>
-      ${rec.alasan ? `<p class="mt-3 text-xs text-slate-600">${esc(rec.alasan)}</p>` : ''}
+      ${rec.alasan ? `<p class="mt-3 text-xs text-slate-600 leading-relaxed">${esc(rec.alasan)}</p>` : ''}
     </div></section>`;
 }
 
 function renderAlternativeCard(rec, displayNum, idx, { busy, urlCache }) {
-  const column = (item, label) =>
-    `<div><div class="aspect-[3/4] rounded-lg overflow-hidden bg-[#E9E7E2]">${renderImage(item, urlCache)}</div><p class="mt-2 text-xs text-slate-700">${label} • <span class="font-mono">${hexText(item)}</span></p></div>`;
+  const column = (item, label) => {
+    const hex = safeHex(item.warna_dominan);
+    return `<div class="min-w-0"><div class="aspect-[3/4] rounded-lg overflow-hidden bg-[#E9E7E2]">${renderImage(item, urlCache)}</div>
+      <p class="mt-2 flex items-center gap-1.5 text-xs text-slate-700"><i aria-hidden="true" class="w-2.5 h-2.5 rounded-full ring-1 ring-black/15 shrink-0 bg-[${hex}]"></i><span class="truncate">${label} • <span class="font-mono">${hexText(item)}</span></span></p>
+      ${item.nama_item ? `<p class="text-[11px] text-slate-500 truncate mt-0.5">${esc(item.nama_item)}</p>` : ''}</div>`;
+  };
 
-  return `<section class="bg-white rounded-xl shadow-md overflow-hidden">
-    <div class="p-6"><span class="text-[11px] font-medium bg-sand rounded px-2 py-1">KOMBINASI #${displayNum}</span>
+  return `<section class="bg-white rounded-xl shadow-md overflow-hidden flex flex-col">
+    <div class="p-4 sm:p-6 flex-1"><span class="text-[11px] font-medium bg-sand rounded px-2 py-1">KOMBINASI #${displayNum}</span>
       <div class="grid grid-cols-2 gap-3 mt-3">${column(rec.t, 'Atasan')}${column(rec.b, 'Bawahan')}</div>
       ${rec.s != null ? `<p class="mt-3">${renderScorePill(rec)}</p>` : ''}</div>
-    <div class="bg-[#EAE8E3] px-6 py-4"><button data-action="wear" data-index="${idx}" ${busy ? 'disabled' : ''} class="h-9 px-4 rounded-md bg-ink text-white text-sm font-medium hover:bg-navy disabled:opacity-50">Pilih & Pakai Ini</button></div></section>`;
+    <div class="bg-[#EAE8E3] px-4 sm:px-6 py-4"><button type="button" data-action="wear" data-index="${idx}" ${busy ? 'disabled' : ''} class="h-9 px-4 rounded-md bg-ink text-white text-sm font-medium hover:bg-navy transition-colors disabled:opacity-50">Pilih & Pakai Ini</button></div></section>`;
 }
 
 export function renderMixPage(state) {
   const {
-    userName,
     recs,
     nAtasan,
     nBawahan,
@@ -77,35 +81,34 @@ export function renderMixPage(state) {
   if (loading) {
     body = '<p class="py-20 text-center text-slate-500">Menganalisis lemari Anda…</p>';
   } else if (err) {
-    body = `<p class="py-20 text-center text-rust">${esc(err)}</p>`;
+    body = `<div class="py-16 px-6 text-center bg-white rounded-xl shadow-sm max-w-[820px]">
+      <p class="text-rust text-sm">${esc(err)}</p>
+      <button type="button" data-action="refresh" class="mt-4 h-10 px-5 rounded-md bg-ink text-white text-sm font-medium hover:bg-navy transition-colors">Coba Lagi</button></div>`;
   } else if (!nAtasan || !nBawahan || !recs.length) {
-    body = `<div class="py-16 text-center bg-white rounded-xl shadow-sm max-w-[820px]">
+    body = `<div class="py-14 px-6 text-center bg-white rounded-xl shadow-sm max-w-[820px]">
       <p class="font-serif text-2xl">Lemari belum cukup untuk dipadukan</p>
       <p class="mt-2 text-sm text-slate-600">Dibutuhkan minimal 1 atasan dan 1 bawahan. Saat ini: ${nAtasan} atasan, ${nBawahan} bawahan.</p>
-      <a href="${pageUrl(ROUTES.TAMBAH)}" class="inline-block mt-5 h-10 leading-10 px-5 rounded-md bg-ink text-white text-sm font-medium hover:bg-navy">Tambah Pakaian →</a></div>`;
+      <a href="${pageUrl(ROUTES.TAMBAH)}" class="inline-block mt-5 h-10 leading-10 px-5 rounded-md bg-ink text-white text-sm font-medium hover:bg-navy transition-colors">Tambah Pakaian →</a></div>`;
   } else {
     body =
       renderPrimaryCard(recs[0], { busy, toneNone, urlCache }) +
       (recs.length > 1
-        ? `<h2 class="font-serif text-3xl mt-16">Pilihan Alternatif AI Berdasarkan Isi Lemari</h2>
-           <div class="grid lg:grid-cols-2 gap-6 mt-8">${recs
+        ? `<h2 class="font-serif text-2xl sm:text-3xl mt-10 sm:mt-14">Pilihan Alternatif AI Berdasarkan Isi Lemari</h2>
+           <div class="grid lg:grid-cols-2 gap-6 mt-6 sm:mt-8">${recs
              .slice(1)
              .map((c, k) => renderAlternativeCard(c, k + 2, k + 1, { busy, urlCache }))
              .join('')}</div>`
         : '');
   }
 
-  return (
-    renderNavbar('mix', userName) +
-    `<main class="max-w-[1280px] mx-auto px-4 sm:px-8 py-8">
+  return `<main class="max-w-[1280px] mx-auto px-4 sm:px-8 py-8">
     <div class="flex flex-wrap items-start justify-between gap-4">
-      <div class="max-w-2xl"><h1 class="font-serif text-4xl sm:text-5xl">Rekomendasi AI Berbasis Harmoni Warna</h1>
+      <div class="max-w-2xl"><h1 class="font-serif text-3xl sm:text-5xl">Rekomendasi AI Berbasis Harmoni Warna</h1>
         <p class="mt-3 text-slate-600">AI menganalisis nilai rona dan kontras warna antara atasan dan bawahan yang ada di lemari Anda untuk perpaduan terbaik.</p></div>
-      <div class="flex items-center gap-2 text-xs">${chip ? `<a href="${pageUrl(ROUTES.PROFIL)}" class="bg-sand rounded-full px-3 py-1.5 hover:bg-[#E9E8E4]">${esc(chip)}</a>` : ''}
-        <button data-action="refresh" ${loading || busy ? 'disabled' : ''} class="bg-sand rounded-full px-3 py-1.5 hover:bg-[#E9E8E4] disabled:opacity-50">↻ Segarkan</button></div>
+      <div class="flex items-center gap-2 text-xs">${chip ? `<a href="${pageUrl(ROUTES.PROFIL)}" class="bg-sand rounded-full px-3 py-1.5 hover:bg-[#E9E8E4] transition-colors">${esc(chip)}</a>` : ''}
+        <button type="button" data-action="refresh" ${loading || busy ? 'disabled' : ''} class="bg-sand rounded-full px-3 py-1.5 hover:bg-[#E9E8E4] transition-colors disabled:opacity-50">${busy && !loading ? '↻ Memuat…' : '↻ Segarkan'}</button></div>
     </div>
     ${!loading && mode === 'lokal' && apiErr ? '<p class="mt-4 text-xs text-slate-500">API AI tidak dapat dihubungi, memakai perhitungan di browser.</p>' : ''}
     ${harmErr && !loading ? '<p class="mt-4 text-sm text-rust">Skor keserasian warna tidak dapat dihitung untuk sebagian kombinasi.</p>' : ''}
-    <div class="mt-8">${body}</div></main>`
-  );
+    <div class="mt-8">${body}</div></main>`;
 }

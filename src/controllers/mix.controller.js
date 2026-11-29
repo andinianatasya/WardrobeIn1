@@ -6,7 +6,6 @@ import { renderMixPage } from '../views/mix.view.js';
 
 const state = {
   user: null,
-  userName: '',
   recs: [],
   nAtasan: 0,
   nBawahan: 0,
@@ -99,7 +98,6 @@ appEl.addEventListener('click', (e) => {
 async function init() {
   const auth = await initAuth();
   state.user = auth.user;
-  state.userName = auth.userName;
 
   render();
   await loadRecommendations();

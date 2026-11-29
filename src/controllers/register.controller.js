@@ -15,15 +15,17 @@ async function handleRegisterSubmit(e) {
 
   const nama = document.getElementById('username').value.trim();
   const uname = toUsername(nama);
-  const email = document.getElementById('email').value.trim();
+  const email = document.getElementById('email').value.trim().toLowerCase();
   const password = document.getElementById('password').value;
 
   if (uname.length < 3) {
     showMsg('Nama pengguna minimal 3 huruf/angka (spasi dan simbol tidak dihitung).');
+    document.getElementById('username').focus();
     return;
   }
   if (password.length < 8 || !/[^A-Za-z0-9]/.test(password)) {
     showMsg('Kata sandi minimal 8 karakter dan mengandung simbol.');
+    document.getElementById('password').focus();
     return;
   }
 
@@ -57,7 +59,10 @@ function init() {
   const usernameInput = document.getElementById('username');
   const previewEl = document.getElementById('upreview');
   usernameInput.addEventListener('input', () => {
-    previewEl.textContent = toUsername(usernameInput.value) || '—';
+    const cleaned = toUsername(usernameInput.value);
+    previewEl.textContent = cleaned || '—';
+    const invalid = usernameInput.value.trim().length > 0 && cleaned.length < 3;
+    previewEl.className = 'font-mono ' + (invalid ? 'text-rust' : 'text-ink');
   });
 
   document.getElementById('register-form').addEventListener('submit', handleRegisterSubmit);

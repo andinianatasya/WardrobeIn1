@@ -10,7 +10,6 @@ import {
 
 const state = {
   user: null,
-  userName: '',
   tops: [],
   bottoms: [],
   selT: null,
@@ -50,7 +49,7 @@ function renderStage() {
 }
 
 function renderShell() {
-  appEl.innerHTML = renderStudioShell(state.userName);
+  appEl.innerHTML = renderStudioShell();
   renderCols();
   renderStage();
 }
@@ -86,8 +85,10 @@ function handlePick(kind, id) {
 }
 
 function handleResetStage() {
+  state.tokenH++;
   state.selT = null;
   state.selB = null;
+  state.harm = undefined;
   state.err = '';
   renderCols();
   renderStage();
@@ -137,7 +138,6 @@ appEl.addEventListener('click', (e) => {
 async function init() {
   const auth = await initAuth();
   state.user = auth.user;
-  state.userName = auth.userName;
   renderShell();
 
   try {

@@ -10,7 +10,6 @@ import { renderHistoryPage } from '../views/history.view.js';
 
 const state = {
   user: null,
-  userName: '',
   idUser: null,
   rows: [],
   loading: true,
@@ -105,7 +104,6 @@ appEl.addEventListener('click', (e) => {
 async function init() {
   const auth = await initAuth();
   state.user = auth.user;
-  state.userName = auth.userName;
   render();
 
   const idUser = await getAppUserId(state.user.id);

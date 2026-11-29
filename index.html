@@ -8,18 +8,17 @@
   <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,400;0,500;1,400&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="src/config/tailwind.config.js"></script>
-  <link rel="stylesheet" href="assets/css/style.css">
 </head>
-<body class="font-sans antialiased min-h-screen">
+<body class="bg-cream text-ink font-sans antialiased min-h-screen [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-rust [&_:focus-visible]:outline-offset-2">
   <div class="max-w-[1280px] mx-auto px-4 sm:px-8 py-6">
     <a href="index.html" class="flex items-center gap-2 w-fit">
       <img src="assets/img/logo.png" alt="" class="h-8 w-auto rounded-md">
       <span class="font-serif text-xl">WardrobeIn</span>
     </a>
 
-    <div class="grid lg:grid-cols-2 gap-6 mt-12">
-      <section class="rounded-xl p-8 sm:p-10 bg-gradient-to-br from-slate-100 via-sand to-blush/60 order-2 lg:order-1">
-        <h1 class="font-serif text-4xl leading-tight max-w-md">Smart Minimalist Closet, Zero-Waste Dressing.</h1>
+    <div class="grid lg:grid-cols-2 gap-6 mt-6 lg:mt-12 items-start">
+      <section class="rounded-xl p-6 sm:p-10 bg-gradient-to-br from-slate-100 via-sand to-blush/60 order-2 lg:order-1">
+        <h1 class="font-serif text-3xl sm:text-4xl leading-tight max-w-md">Smart Minimalist Closet, Zero-Waste Dressing.</h1>
         <p class="mt-4 text-sm text-slate-600 max-w-md leading-relaxed">Padu padan harmonis berbasis AI warna. Rancang rutinitas berpakaian yang mindful, ringkas, dan selaras dengan palet esensial pribadi Anda.</p>
         <div class="mt-8 h-64 rounded-lg bg-gradient-to-b from-[#CFC6B8] to-[#5B5448] relative overflow-hidden">
           <img src="assets/img/login.png" alt="Lemari pakaian" class="absolute inset-0 w-full h-full object-cover">
@@ -30,38 +29,55 @@
         </div>
       </section>
 
-      <section class="rounded-xl bg-white p-8 sm:p-14 order-1 lg:order-2 shadow-sm">
-        <h2 class="font-serif text-3xl leading-tight">Selamat Datang Kembali di Lemari Anda</h2>
+      <section class="rounded-xl bg-white p-6 sm:p-12 order-1 lg:order-2 shadow-sm">
+        <h2 class="font-serif text-2xl sm:text-3xl leading-tight">Selamat Datang Kembali di Lemari Anda</h2>
         <p class="mt-3 text-sm text-slate-600">Masuk untuk mengakses katalog koleksi pakaian aktif dan kurasi padu-padan AI hari ini.</p>
 
-        <form id="login-form">
-          <label class="block mt-5 text-xs font-medium tracking-wide text-slate-600">ALAMAT EMAIL
-            <input id="email" type="email" required autocomplete="email" placeholder="kelompok6@gmail.com" class="mt-1.5 w-full h-10 px-3 rounded-md bg-sand text-sm placeholder:text-slate-400 border border-transparent focus:border-navy">
-          </label>
-          <div class="flex justify-between mt-5 text-xs font-medium text-slate-600">
-            <span>KATA SANDI</span>
-            <a href="#" id="forgot" class="text-rust">Lupa kata sandi?</a>
+        <form id="login-form" class="mt-6">
+          <label for="email" class="block text-xs font-medium tracking-wide text-slate-600">ALAMAT EMAIL</label>
+          <input id="email" type="email" required autocomplete="email" placeholder="kelompok6@gmail.com" class="mt-1.5 w-full h-10 px-3 rounded-md bg-sand text-sm text-ink placeholder:text-slate-400 border border-transparent focus:border-navy transition-colors">
+
+          <div class="flex items-center justify-between mt-5 text-xs font-medium text-slate-600">
+            <label for="password" class="tracking-wide">KATA SANDI</label>
+            <button type="button" id="forgot" class="text-rust hover:underline disabled:opacity-50">Lupa kata sandi?</button>
           </div>
           <div class="relative mt-1.5">
-            <input id="password" type="password" required minlength="8" autocomplete="current-password" placeholder="Minimal 8 karakter" class="w-full h-10 pl-3 pr-11 rounded-md bg-sand text-sm placeholder:text-slate-400 border border-transparent focus:border-navy">
-            <button type="button" id="toggle-pw" aria-label="Tampilkan kata sandi" aria-pressed="false" class="absolute inset-y-0 right-0 w-11 grid place-items-center">
+            <input id="password" type="password" required minlength="8" autocomplete="current-password" placeholder="Minimal 8 karakter" class="w-full h-10 pl-3 pr-11 rounded-md bg-sand text-sm text-ink placeholder:text-slate-400 border border-transparent focus:border-navy transition-colors">
+            <button type="button" id="toggle-pw" aria-label="Tampilkan kata sandi" aria-pressed="false" class="absolute inset-y-0 right-0 w-11 grid place-items-center rounded-r-md">
               <span class="relative block">
                 <img src="assets/icons/mata.svg" alt="" class="w-[17px] h-3 object-contain hover:brightness-75">
-                <i id="pw-slash" class="absolute left-0 right-0 top-1/2 h-0.5 bg-slate-500 rotate-[35deg]"></i>
+                <i id="pw-slash" aria-hidden="true" class="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-0.5 bg-slate-500 rotate-[35deg]"></i>
               </span>
             </button>
           </div>
-          <label class="flex items-center gap-2 mt-4 text-xs text-slate-700">
-            <input id="remember" type="checkbox" class="accent-navy"> Ingat sesi saya di perangkat ini
+
+          <label class="flex items-center gap-2 mt-4 text-xs text-slate-700 cursor-pointer select-none w-fit">
+            <input id="remember" type="checkbox" class="w-4 h-4 rounded accent-navy cursor-pointer">
+            <span>Ingat sesi saya di perangkat ini</span>
           </label>
-          <p id="msg" role="alert" class="mt-4 text-sm text-rust"></p>
-          <button id="submit" class="mt-5 w-full h-11 rounded-md bg-navy text-white text-sm font-medium hover:bg-ink">Masuk ke WardrobeIn →</button>
+
+          <p id="msg" role="alert" class="mt-4 text-sm text-rust empty:hidden"></p>
+          <button id="submit" type="submit" class="mt-5 w-full h-11 rounded-md bg-navy text-white text-sm font-medium hover:bg-ink transition-colors disabled:opacity-60">Masuk ke WardrobeIn →</button>
         </form>
 
-        <p class="mt-6 pt-5 border-t text-center text-sm text-slate-600">Belum memiliki akun lemari digital? <a href="pages/register.html" class="font-medium text-ink underline">Daftar Sekarang</a></p>
+        <p class="mt-6 pt-5 border-t border-black/10 text-center text-sm text-slate-600">Belum memiliki akun lemari digital? <a href="pages/register.html" class="font-medium text-ink underline hover:text-rust transition-colors">Daftar Sekarang</a></p>
       </section>
     </div>
   </div>
+
+  <dialog id="forgot-dlg" aria-labelledby="forgot-title" class="m-auto bg-white text-ink shadow-xl rounded-xl p-6 max-w-md w-[92vw] backdrop:bg-black/40">
+    <h3 id="forgot-title" class="font-serif text-2xl">Reset Kata Sandi</h3>
+    <p class="mt-2 text-sm text-slate-600 leading-relaxed">Masukkan alamat email akun WardrobeIn Anda. Kami akan mengirimkan tautan untuk membuat kata sandi baru.</p>
+    <form id="forgot-form" class="mt-5">
+      <label for="forgot-email" class="block text-xs font-medium tracking-wide text-slate-600">ALAMAT EMAIL</label>
+      <input id="forgot-email" type="email" required autocomplete="email" placeholder="nama@email.com" class="mt-1.5 w-full h-10 px-3 rounded-md bg-sand text-sm text-ink placeholder:text-slate-400 border border-transparent focus:border-navy transition-colors">
+      <p id="forgot-msg" role="alert" class="mt-3 text-sm empty:hidden"></p>
+      <div class="mt-5 flex gap-3 justify-end">
+        <button id="forgot-cancel" type="button" class="h-10 px-4 rounded-md bg-sand text-sm font-medium hover:bg-[#E9E8E4] transition-colors">Tutup</button>
+        <button id="forgot-submit" type="submit" class="h-10 px-4 rounded-md bg-navy text-white text-sm font-medium hover:bg-ink transition-colors disabled:opacity-50">Kirim Tautan Reset</button>
+      </div>
+    </form>
+  </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
   <script type="module" src="src/controllers/login.controller.js"></script>

@@ -10,10 +10,10 @@ import {
   renderProfilPage,
   renderToneSection,
 } from '../views/profil.view.js';
+import { notifyNavbarUserUpdated } from './navbar.controller.js';
 
 const state = {
   authUser: null,
-  userName: '',
   user: null,
   bioSupported: true,
   tones: [],
@@ -29,7 +29,7 @@ function setGlobalMsg(text, ok = false) {
   const el = document.getElementById('gmsg');
   if (!el) return;
   el.textContent = text || '';
-  el.className = 'text-sm ' + (ok ? 'text-emerald-800' : 'text-rust');
+  el.className = 'text-sm empty:hidden ' + (ok ? 'text-emerald-800' : 'text-rust');
 }
 
 function updateToneSection() {
@@ -52,6 +52,7 @@ async function handleSaveProfile() {
   const nama = state.draft.nama.trim();
   if (!nama) {
     setGlobalMsg('Nama lengkap tidak boleh kosong.');
+    document.getElementById('nama')?.focus();
     return;
   }
 
@@ -77,10 +78,8 @@ async function handleSaveProfile() {
 
   state.draft.nama = nama;
   state.baseline = { ...state.draft };
-  state.userName = nama;
+  notifyNavbarUserUpdated(nama);
 
-  const navLink = document.getElementById('nav-profile-link');
-  if (navLink) navLink.textContent = nama;
   const memberName = document.getElementById('mname');
   if (memberName) memberName.textContent = nama;
 
@@ -93,7 +92,7 @@ async function handlePasswordSubmit(e) {
   const btn = document.getElementById('pw-btn');
   const say = (text, ok = false) => {
     msgEl.textContent = text;
-    msgEl.className = 'mt-3 text-sm ' + (ok ? 'text-emerald-800' : 'text-rust');
+    msgEl.className = 'mt-3 text-sm empty:hidden ' + (ok ? 'text-emerald-800' : 'text-rust');
   };
 
   const currentPassword = document.getElementById('pw-cur').value;
@@ -105,6 +104,7 @@ async function handlePasswordSubmit(e) {
   }
 
   btn.disabled = true;
+  btn.textContent = 'Memperbarui…';
   say('');
 
   const res = await changePassword({
@@ -114,6 +114,7 @@ async function handlePasswordSubmit(e) {
   });
 
   btn.disabled = false;
+  btn.textContent = 'Perbarui Kata Sandi';
   if (!res.ok) {
     say(res.message);
     return;
@@ -130,6 +131,7 @@ appEl.addEventListener('click', (e) => {
   const { action, id } = trigger.dataset;
   switch (action) {
     case 'pick-tone':
+      if (!state.draft.on) return;
       state.draft.toneId = Number(id);
       updateToneSection();
       break;
@@ -177,9 +179,8 @@ appEl.addEventListener('submit', (e) => {
 async function init() {
   const auth = await initAuth();
   state.authUser = auth.user;
-  state.userName = auth.userName;
 
-  const data = await fetchProfileData(state.authUser, state.userName);
+  const data = await fetchProfileData(state.authUser, auth.userName);
   state.user = data.user;
   state.bioSupported = data.bioSupported;
   state.tones = data.tones;

@@ -14,6 +14,7 @@ import {
   stopMediaStream,
 } from '../services/media.service.js';
 import { createClothingItem, fetchCategories } from '../services/wardrobe.service.js';
+import { safeHex } from '../utils/dom.util.js';
 import {
   getCameraButtonHtml,
   getSaveButtonDefaultHtml,
@@ -26,7 +27,6 @@ const SCAN_FRACTIONS = [0.6, 0.35, 0.85]; // Porsi area tengah foto yang dipinda
 
 const state = {
   user: null,
-  userName: '',
   kategori: [],
   tipe: 'atasan',
   katId: null,
@@ -47,14 +47,14 @@ function setPhotoMsg(text, ok = false) {
   const el = $('fmsg');
   if (!el) return;
   el.textContent = text || '';
-  el.className = 'mt-3 text-sm ' + (ok ? 'text-emerald-800' : 'text-rust');
+  el.className = 'mt-3 text-sm empty:hidden ' + (ok ? 'text-emerald-800' : 'text-rust');
 }
 
 function setFormMsg(text, ok = false) {
   const el = $('msg');
   if (!el) return;
   el.textContent = text || '';
-  el.className = 'mt-4 text-sm ' + (ok ? 'text-emerald-800' : 'text-rust');
+  el.className = 'mt-4 text-sm empty:hidden ' + (ok ? 'text-emerald-800' : 'text-rust');
 }
 
 function updateSubcategories() {
@@ -72,10 +72,18 @@ function updatePalette() {
 function updatePhotoPreview() {
   const hasPhoto = Boolean(state.photoUrl);
   const camActive = Boolean(state.stream);
+  const video = $('vid');
+
   $('pimg')?.classList.toggle('hidden', !hasPhoto || camActive);
-  $('vid')?.classList.toggle('hidden', !camActive);
+  video?.classList.toggle('hidden', !camActive);
   $('pempty')?.classList.toggle('hidden', hasPhoto || camActive);
   $('rescan')?.classList.toggle('hidden', !hasPhoto || camActive);
+
+  // Pasang ulang stream kamera bila halaman di-render ulang saat kamera aktif (mis. ganti tipe kategori)
+  if (camActive && video && video.srcObject !== state.stream) {
+    video.srcObject = state.stream;
+    video.play().catch(() => {});
+  }
 
   const camBtn = $('btn-cam');
   if (camBtn) camBtn.innerHTML = getCameraButtonHtml(camActive);
@@ -84,7 +92,7 @@ function updatePhotoPreview() {
 
 function setSelectedHex(hexValue, presetIdx, fromApi = false) {
   if (!fromApi) state.grupApi = null;
-  state.hex = hexValue.toUpperCase();
+  state.hex = safeHex(hexValue, '#808080');
   state.preset = presetIdx;
   updatePalette();
 }
@@ -176,7 +184,7 @@ async function analyzeWithServer() {
 
 async function processPhotoFile(file) {
   stopCamera();
-  setPhotoMsg('');
+  setPhotoMsg('Memproses foto…', true);
 
   try {
     if (file.type && !/^image\//.test(file.type)) {
@@ -291,9 +299,14 @@ appEl.addEventListener('click', (e) => {
     case 'pick-preset':
       setSelectedHex(hex, Number(index));
       break;
-    case 'pick-custom-color':
-      $('cpick')?.click();
+    case 'pick-custom-color': {
+      const picker = $('cpick');
+      if (picker) {
+        if (state.hex) picker.value = safeHex(state.hex, '#808080');
+        picker.click();
+      }
       break;
+    }
     case 'save':
       handleSave();
       break;
@@ -308,7 +321,6 @@ window.addEventListener('pagehide', stopCamera);
 async function init() {
   const auth = await initAuth();
   state.user = auth.user;
-  state.userName = auth.userName;
 
   state.kategori = await fetchCategories();
   state.tipe = (state.kategori[0] || {}).tipe || 'atasan';

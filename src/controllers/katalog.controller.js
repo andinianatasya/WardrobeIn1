@@ -9,7 +9,6 @@ import { renderKatalogPage } from '../views/katalog.view.js';
 
 const state = {
   user: null,
-  userName: '',
   items: [],
   filter: 'semua',
   loading: true,
@@ -82,7 +81,6 @@ dlgOkBtn.addEventListener('click', handleConfirmDelete);
 async function init() {
   const auth = await initAuth();
   state.user = auth.user;
-  state.userName = auth.userName;
   render();
 
   try {

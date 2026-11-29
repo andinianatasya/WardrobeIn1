@@ -24,6 +24,10 @@ try {
 
 let supabaseClient = null;
 
+export function getRememberSession() {
+  return rememberSession;
+}
+
 export function getSupabaseClient() {
   if (!supabaseClient) {
     supabaseClient = createClient(rememberSession);
