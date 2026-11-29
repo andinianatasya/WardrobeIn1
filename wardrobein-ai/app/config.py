@@ -1,8 +1,13 @@
 import os
+from pathlib import Path
 from dotenv import load_dotenv
 
-load_dotenv()
+_APP_DIR = Path(__file__).resolve().parent
+_SERVICE_ROOT = _APP_DIR.parent
+_PROJECT_ROOT = _SERVICE_ROOT.parent
 
+load_dotenv(_SERVICE_ROOT / ".env")
+load_dotenv(_PROJECT_ROOT / ".env")
 
 def _wajib(nama: str) -> str:
     nilai = os.getenv(nama, "").strip()

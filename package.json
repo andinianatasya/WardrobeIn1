@@ -1,4 +1,10 @@
 {
+  "name": "wardrobein",
+  "private": true,
+  "scripts": {
+    "env": "node scripts/build-env.mjs",
+    "build": "node scripts/build-env.mjs"
+  },
   "dependencies": {
     "@supabase/server": "^1.4.1"
   }

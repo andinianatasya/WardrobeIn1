@@ -1,0 +1,38 @@
+# Environment & generated secrets (NEVER commit)
+.env
+.env.*
+!.env.example
+src/config/env.generated.js
+
+# Dependencies
+node_modules/
+.venv/
+venv/
+env/
+
+# Python caches & artifacts (wardrobein-ai)
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Build & logs
+dist/
+build/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+.idea/
+.vscode/
