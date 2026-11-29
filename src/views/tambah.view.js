@@ -2,7 +2,7 @@ import { CATEGORY_TYPE_LABELS, COLOR_PRESETS } from '../config/constants.js';
 import { esc, safeHex } from '../utils/dom.util.js';
 import { ic } from './components/icons.component.js';
 
-export function renderTambahPage({ kategori, tipe }) {
+export function renderTambahPage({ kategori, styles = [], tipe }) {
   const tipes = [...new Set(kategori.map((k) => k.tipe))];
 
   const typeButtons = tipes
@@ -20,6 +20,11 @@ export function renderTambahPage({ kategori, tipe }) {
           ${on ? '<span aria-hidden="true">✓</span>' : ''}</span></button>`;
     })
     .join('');
+
+  const styleSection = styles.length
+    ? `<p class="mt-6 text-xs font-semibold tracking-wide">GAYA PAKAIAN <span class="font-normal text-slate-500">(OPSIONAL)</span></p>
+       <div id="style-chips" class="flex flex-wrap gap-2 mt-2"></div>`
+    : '';
 
   return `<main class="max-w-[1280px] mx-auto px-4 sm:px-8 py-8">
     <h1 class="font-serif text-3xl sm:text-5xl">Tambah Pakaian Baru ke Lemari</h1>
@@ -54,6 +59,8 @@ export function renderTambahPage({ kategori, tipe }) {
         <div class="grid sm:grid-cols-2 gap-3 mt-2">${typeButtons}</div>
         <div id="subs" class="flex flex-wrap gap-2 mt-3"></div>
 
+        ${styleSection}
+
         <div class="flex flex-wrap items-center justify-between gap-2 mt-6">
           <p class="text-xs font-semibold tracking-wide">PALET WARNA PAKAIAN <span class="text-rust">*</span></p>
           <p class="text-[11px] text-slate-600">HEX Terpilih: <span id="hexv" class="font-mono bg-white rounded px-2 py-1 ml-1">—</span></p>
@@ -81,6 +88,24 @@ export function renderSubcategories({ kategori, tipe, katId }) {
         }">${esc(k.nama_kategori)}</button>`
     )
     .join('');
+}
+
+export function renderStyleChips({ styles = [], styleId = null }) {
+  const noneActive = styleId == null;
+  const noneChip = `<button type="button" data-action="pick-style" data-id="" aria-pressed="${noneActive}" class="text-xs rounded-full px-3 py-1.5 transition-colors ${
+    noneActive ? 'bg-navy text-white' : 'bg-white hover:bg-[#E9E8E4]'
+  }">Tidak ditentukan</button>`;
+
+  const chips = styles
+    .map((s) => {
+      const on = s.id_style === styleId;
+      return `<button type="button" data-action="pick-style" data-id="${s.id_style}" aria-pressed="${on}" class="text-xs rounded-full px-3 py-1.5 capitalize transition-colors ${
+        on ? 'bg-navy text-white' : 'bg-white hover:bg-[#E9E8E4]'
+      }">${esc(s.nama_style)}</button>`;
+    })
+    .join('');
+
+  return noneChip + chips;
 }
 
 export function renderColorPalette({ hex, preset }) {

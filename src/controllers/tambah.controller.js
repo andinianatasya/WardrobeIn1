@@ -13,12 +13,13 @@ import {
   openRearCameraStream,
   stopMediaStream,
 } from '../services/media.service.js';
-import { createClothingItem, fetchCategories } from '../services/wardrobe.service.js';
+import { createClothingItem, fetchCategories, fetchStyles } from '../services/wardrobe.service.js';
 import { safeHex } from '../utils/dom.util.js';
 import {
   getCameraButtonHtml,
   getSaveButtonDefaultHtml,
   renderColorPalette,
+  renderStyleChips,
   renderSubcategories,
   renderTambahPage,
 } from '../views/tambah.view.js';
@@ -28,8 +29,10 @@ const SCAN_FRACTIONS = [0.6, 0.35, 0.85]; // Porsi area tengah foto yang dipinda
 const state = {
   user: null,
   kategori: [],
+  styles: [],
   tipe: 'atasan',
   katId: null,
+  styleId: null,
   hex: null,
   preset: null,
   grupApi: null, // Kelompok warna dari API (null = pakai perhitungan di browser)
@@ -60,6 +63,11 @@ function setFormMsg(text, ok = false) {
 function updateSubcategories() {
   const el = $('subs');
   if (el) el.innerHTML = renderSubcategories(state);
+}
+
+function updateStyleChips() {
+  const el = $('style-chips');
+  if (el) el.innerHTML = renderStyleChips(state);
 }
 
 function updatePalette() {
@@ -111,6 +119,7 @@ function render() {
   $('cpick').addEventListener('input', (e) => setSelectedHex(e.target.value, null));
 
   updateSubcategories();
+  updateStyleChips();
   updatePalette();
   updatePhotoPreview();
   if (!state.kategori.length) {
@@ -222,6 +231,7 @@ function resetForm() {
   state.hex = null;
   state.preset = null;
   state.grupApi = null;
+  state.styleId = null;
   if ($('file')) $('file').value = '';
   state.katId = (state.kategori.find((k) => k.tipe === state.tipe) || {}).id_kategori ?? null;
   render();
@@ -258,6 +268,7 @@ async function handleSave() {
     await createClothingItem({
       authId: state.user.id,
       idKategori: state.katId,
+      idStyle: state.styleId,
       namaItem: nama,
       warnaDominan: state.hex,
       kelompokWarna: grup,
@@ -296,6 +307,10 @@ appEl.addEventListener('click', (e) => {
       state.katId = Number(id);
       updateSubcategories();
       break;
+    case 'pick-style':
+      state.styleId = id ? Number(id) : null;
+      updateStyleChips();
+      break;
     case 'pick-preset':
       setSelectedHex(hex, Number(index));
       break;
@@ -322,7 +337,9 @@ async function init() {
   const auth = await initAuth();
   state.user = auth.user;
 
-  state.kategori = await fetchCategories();
+  const [kategori, styles] = await Promise.all([fetchCategories(), fetchStyles()]);
+  state.kategori = kategori;
+  state.styles = styles;
   state.tipe = (state.kategori[0] || {}).tipe || 'atasan';
   state.katId = (state.kategori.find((k) => k.tipe === state.tipe) || {}).id_kategori ?? null;
   render();

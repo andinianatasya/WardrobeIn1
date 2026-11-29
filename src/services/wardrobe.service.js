@@ -12,6 +12,35 @@ export async function fetchCategories() {
   return data || [];
 }
 
+export async function fetchStyles() {
+  const db = getSupabaseClient();
+  const { data, error } = await db
+    .from('style')
+    .select('id_style, nama_style')
+    .order('id_style');
+  return error ? [] : data || [];
+}
+
+/** Ringkasan pakaian aktif di lemari (untuk dropdown jangkar di AI Mix & Match). */
+export async function fetchActiveClosetSummary(authId) {
+  const idUser = await getAppUserId(authId);
+  if (idUser == null) return [];
+
+  const db = getSupabaseClient();
+  const { data, error } = await db
+    .from('pakaian')
+    .select('id_pakaian, nama_item, warna_dominan, id_style, kategori(tipe)')
+    .eq('id_user', idUser)
+    .eq('status', CLOTHING_STATUS.CLOSET)
+    .order('id_pakaian', { ascending: false });
+
+  if (error) return [];
+  return (data || []).map((item) => ({
+    ...item,
+    tipe: item.kategori?.tipe || '',
+  }));
+}
+
 /** Memuat lemari aktif untuk halaman Manual Studio (dipisahkan atasan & bawahan + signed URL). */
 export async function fetchActiveClosetForStudio(authId) {
   const idUser = await getAppUserId(authId);
@@ -91,6 +120,7 @@ export async function countOutfitReferences(idPakaian) {
 export async function createClothingItem({
   authId,
   idKategori,
+  idStyle = null,
   namaItem,
   warnaDominan,
   kelompokWarna,
@@ -104,18 +134,18 @@ export async function createClothingItem({
   const path = await uploadClothingPhoto(authId, photoBlob);
   const db = getSupabaseClient();
 
-  const { data, error } = await db
-    .from('pakaian')
-    .insert({
-      id_user: idUser,
-      id_kategori: idKategori,
-      nama_item: namaItem,
-      warna_dominan: warnaDominan,
-      kelompok_warna: kelompokWarna,
-      url_foto: path,
-      status: CLOTHING_STATUS.CLOSET,
-    })
-    .select();
+  const row = {
+    id_user: idUser,
+    id_kategori: idKategori,
+    nama_item: namaItem,
+    warna_dominan: warnaDominan,
+    kelompok_warna: kelompokWarna,
+    url_foto: path,
+    status: CLOTHING_STATUS.CLOSET,
+  };
+  if (idStyle != null) row.id_style = idStyle;
+
+  const { data, error } = await db.from('pakaian').insert(row).select();
 
   if (error || !data || !data.length) {
     await removePhoto(path); // Bersihkan foto yatim

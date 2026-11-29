@@ -50,31 +50,56 @@ function colorPairKey(top, bottom) {
 }
 
 /** Cadangan lokal: menghitung rekomendasi outfit di browser memakai RPC evaluate_color_harmony. */
-async function fetchLocalRecommendations({ authId, count, isVariation, harmonyCache }) {
+async function fetchLocalRecommendations({
+  authId,
+  count,
+  isVariation,
+  idStyle = null,
+  idJangkar = null,
+  harmonyCache,
+}) {
   const idUser = await getAppUserId(authId);
   if (idUser == null) throw new Error('Data akun tidak ditemukan.');
 
   const db = getSupabaseClient();
   const { data, error } = await db
     .from('pakaian')
-    .select('id_pakaian, nama_item, warna_dominan, kelompok_warna, url_foto, kategori(tipe)')
+    .select('id_pakaian, nama_item, warna_dominan, kelompok_warna, url_foto, id_style, kategori(tipe)')
     .eq('id_user', idUser)
     .eq('status', CLOTHING_STATUS.CLOSET);
 
   if (error) throw new Error('Lemari tidak dapat dimuat: ' + error.message);
 
   const all = data || [];
-  const tops = all.filter((x) => x.kategori && x.kategori.tipe === 'atasan');
-  const bottoms = all.filter((x) => x.kategori && x.kategori.tipe === 'bawahan');
+  let tops = all.filter((x) => x.kategori && x.kategori.tipe === 'atasan');
+  let bottoms = all.filter((x) => x.kategori && x.kategori.tipe === 'bawahan');
+  const nAtasan = tops.length;
+  const nBawahan = bottoms.length;
+
+  let anchorSide = null;
+  if (idJangkar != null) {
+    if (tops.some((x) => x.id_pakaian === idJangkar)) {
+      tops = tops.filter((x) => x.id_pakaian === idJangkar);
+      anchorSide = 'atasan';
+    } else if (bottoms.some((x) => x.id_pakaian === idJangkar)) {
+      bottoms = bottoms.filter((x) => x.id_pakaian === idJangkar);
+      anchorSide = 'bawahan';
+    }
+  }
+
+  const styleOk = (item) => idStyle == null || item.id_style == null || item.id_style === idStyle;
+  if (anchorSide !== 'atasan') tops = tops.filter(styleOk);
+  if (anchorSide !== 'bawahan') bottoms = bottoms.filter(styleOk);
 
   if (!tops.length || !bottoms.length) {
     return {
       recs: [],
-      nAtasan: tops.length,
-      nBawahan: bottoms.length,
+      nAtasan,
+      nBawahan,
       toneNone: false,
       toneName: '',
       harmErr: false,
+      provider: 'browser-fallback',
     };
   }
 
@@ -119,6 +144,11 @@ async function fetchLocalRecommendations({ authId, count, isVariation, harmonyCa
         t,
         b,
         s,
+        skorTotal: s,
+        skorKromatik: null,
+        skorGaya: null,
+        skorRotasi: null,
+        jenisHarmoni: null,
         label: h ? h.label : null,
         alasan: '',
         rank: (s ?? 0) + Math.random() * noise,
@@ -140,11 +170,12 @@ async function fetchLocalRecommendations({ authId, count, isVariation, harmonyCa
 
   return {
     recs: selected,
-    nAtasan: tops.length,
-    nBawahan: bottoms.length,
+    nAtasan,
+    nBawahan,
     toneNone,
     toneName,
     harmErr,
+    provider: 'browser-fallback',
   };
 }
 
@@ -156,6 +187,9 @@ export async function getMixRecommendations({
   authId,
   count = RECOMMENDATION_COUNT,
   isVariation = false,
+  idStyle = null,
+  idJangkar = null,
+  catatanAcara = '',
   harmonyCache = {},
   urlCache = {},
 }) {
@@ -163,14 +197,27 @@ export async function getMixRecommendations({
   let mode = 'lokal';
   let apiErr = '';
 
+  const payload = {
+    jumlah: count,
+    variasi: isVariation,
+  };
+  if (idStyle != null) payload.id_style = idStyle;
+  if (idJangkar != null) payload.id_jangkar = idJangkar;
+  if (catatanAcara && catatanAcara.trim()) payload.catatan_acara = catatanAcara.trim();
+
   try {
     if (isAiApiEnabled()) {
-      const r = await fetchAiRecommendations({ jumlah: count, variasi: isVariation });
+      const r = await fetchAiRecommendations(payload);
       result = {
         recs: r.rekomendasi.map((x) => ({
           t: x.atasan,
           b: x.bawahan,
           s: x.skor_warna,
+          skorTotal: x.skor_total,
+          skorKromatik: x.skor_kromatik ?? null,
+          skorGaya: x.skor_gaya ?? null,
+          skorRotasi: x.skor_rotasi ?? null,
+          jenisHarmoni: x.jenis_harmoni ?? null,
           label: x.label,
           alasan: x.alasan,
         })),
@@ -178,11 +225,19 @@ export async function getMixRecommendations({
         nBawahan: r.jumlah_bawahan,
         toneNone: r.tone_none,
         toneName: r.tone || '',
-        harmErr: false,
+        harmErr: Boolean(r.harm_err),
+        provider: r.provider || 'deterministic',
       };
       mode = 'api';
     } else {
-      result = await fetchLocalRecommendations({ authId, count, isVariation, harmonyCache });
+      result = await fetchLocalRecommendations({
+        authId,
+        count,
+        isVariation,
+        idStyle,
+        idJangkar,
+        harmonyCache,
+      });
     }
   } catch (err) {
     if (!isAiApiEnabled()) {
@@ -191,7 +246,14 @@ export async function getMixRecommendations({
     console.warn('API AI gagal, memakai perhitungan lokal:', err.message);
     mode = 'lokal';
     apiErr = err.message;
-    result = await fetchLocalRecommendations({ authId, count, isVariation, harmonyCache });
+    result = await fetchLocalRecommendations({
+      authId,
+      count,
+      isVariation,
+      idStyle,
+      idJangkar,
+      harmonyCache,
+    });
   }
 
   const paths = result.recs.flatMap((c) => [c.t.url_foto, c.b.url_foto]);
