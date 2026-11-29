@@ -61,7 +61,7 @@ const logo = `<a href="studio.html" class="flex items-center gap-2">
   <span class="font-serif text-xl">WardrobeIn</span></a>`;
 
 const tabs = [
-  ['mix',     'AI Mix & Match', 'soon.html?p=mix'],
+  ['mix',     'AI Mix & Match', 'mix.html'],
   ['studio',  'Manual Studio',  'studio.html'],
   ['katalog', 'Katalog Lemari', 'katalog.html'],
   ['tambah',  'Tambah Pakaian', 'tambah.html'],

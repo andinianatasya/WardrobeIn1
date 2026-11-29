@@ -15,8 +15,9 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="assets/supabase.js"></script>
 <script src="assets/app.js"></script>
+<script src="assets/api.js"></script>
 <script>
-
+/* ===== KONFIGURASI ===== */
 const BUCKET = 'wardrobe-media';  // bucket privat, batas 500 KB, hanya JPEG/PNG
 const MAX_BYTES = 450 * 1000;      // target ukuran foto (di bawah batas 500 KB)
 const STATUS_BARU = 'closet';      // pakaian_status_check: 'closet' | 'dipakai'
@@ -31,6 +32,7 @@ const PRESETS = [
 ];
 const LABEL_TIPE = { atasan: 'Baju (Atasan)', bawahan: 'Celana (Bawahan)' };
 
+let grupApi = null;   // kelompok warna dari API (null = pakai perhitungan di browser)
 let kategori = [], tipe = 'atasan', katId = null, hex = null, preset = null, photo = null, stream = null, photoUrl = null, busy = false;
 const $ = (id) => document.getElementById(id);
 const fmsg = (t, ok) => { const e = $('fmsg'); if (e) { e.textContent = t || ''; e.className = 'mt-3 text-sm ' + (ok ? 'text-emerald-800' : 'text-rust'); } };
@@ -47,7 +49,8 @@ function grupDariHex(h) {   // warna Custom → netral | hangat | dingin
   hue = (hue * 60 + 360) % 360;
   return (hue <= 100 || hue >= 335) ? 'hangat' : 'dingin';
 }
-function setHex(h, idx) {
+function setHex(h, idx, dariApi) {
+  if (!dariApi) grupApi = null;
   hex = h.toUpperCase(); preset = idx;
   renderPalet();
 }
@@ -200,9 +203,18 @@ async function proses(file) {   // kompres, tampilkan, lalu deteksi warna
     photo = b;
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     photoUrl = URL.createObjectURL(photo);
-    $('pimg').onload = deteksi;
+    $('pimg').onload = () => { deteksi(); analisisServer(); };
     renderFoto(); say('');
   } catch (e) { console.error(e); fmsg('Gambar tidak dapat dibaca: ' + (e.message || e)); }
+}
+async function analisisServer() {   // opsional: analisis warna oleh API Python; gagal → tetap pakai hasil browser
+  if (typeof AI_API_URL === 'undefined' || !AI_API_URL || !photo) return;
+  try {
+    const r = await aiAnalisisFoto(photo);
+    setHex(r.warna_dominan, nearestPreset(r.warna_dominan), true);
+    grupApi = r.kelompok_warna;
+    fmsg(`Warna terdeteksi server: ${r.nama_warna} (${r.kelompok_warna})`, true);
+  } catch (e) { console.warn('API analisis gagal:', e.message); }
 }
 let scanMode = 0;
 const SCAN = [0.6, 0.35, 0.85];   // porsi area tengah foto yang dipindai
@@ -237,7 +249,7 @@ async function simpan() {
   if (!katId) return say('Pilih jenis pakaian.');
   if (!hex) return say('Pilih warna pakaian.');
   const kat = kategori.find(k => k.id_kategori === katId);
-  const grup = preset !== null ? PRESETS[preset].g : grupDariHex(hex);
+  const grup = grupApi || (preset !== null ? PRESETS[preset].g : grupDariHex(hex));
   const nama = kat.nama_kategori + ' ' + (preset !== null ? PRESETS[preset].n : 'Custom');
   busy = true; $('save').disabled = true; $('save').textContent = 'Menyimpan…'; say('');
   const fin = () => { busy = false; $('save').disabled = false; $('save').innerHTML = ic('save', 'w-4 h-4 brightness-0 invert') + ' Simpan ke Katalog Lemari'; };
